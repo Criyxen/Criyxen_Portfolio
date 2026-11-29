@@ -1483,6 +1483,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             })
             .subscribe();
+    // Fallback sync every 3 seconds so messages always appear across all users
+        setInterval(async () => {
+            if (!sbClient) return;
+            const { data } = await sbClient.from('chat_messages').select('*').order('id', { ascending: true }).limit(120);
+            if (data && JSON.stringify(data) !== JSON.stringify(chatHistory)) {
+                chatHistory = data;
+                saveJSON('criyxen_chat_history', chatHistory);
+                renderChatMessages();
+            }
+        }, 3000);
     }
 
     if (chatToggleBtn && chatPopupBox) {

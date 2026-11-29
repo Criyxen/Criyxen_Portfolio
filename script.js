@@ -1,6 +1,12 @@
 /* ==========================================================================
-   Criyxen UNIFIED PORTFOLIO & MANAGER CONTROLLER
+   Criyxen UNIFIED PORTFOLIO & SUPABASE REALTIME CONTROLLER
    ========================================================================== */
+
+const SUPABASE_URL = 'https://rcytcuhmpmaufwwnduco.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_EZ8C9Gfk3ZrzmcUwaClEOA_9ehMpccU';
+const sbClient = (window.supabase && SUPABASE_URL && SUPABASE_KEY)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+    : null;
 
 (function initAssetShield() {
     document.addEventListener('contextmenu', (e) => {
@@ -29,8 +35,8 @@
     window.addEventListener('focus', () => document.body.classList.remove('privacy-shield-active'));
 })();
 
-document.addEventListener('DOMContentLoaded', () => {
-    const userRole = localStorage.getItem('user_role');
+document.addEventListener('DOMContentLoaded', async () => {
+    let userRole = localStorage.getItem('user_role');
     const inPagesFolder = window.location.pathname.includes('/pages/');
     const currentPage = window.location.pathname.split('/').pop() || 'home.html';
     const loginPath = inPagesFolder ? '../index.html' : 'index.html';
@@ -65,7 +71,8 @@ document.addEventListener('DOMContentLoaded', () => {
             dailyUpdateBody: 'Just finished keyframing the intro sequence & updated my live streaming schedule!',
             contactEmail: 'michaelebin20@gmail.com',
             calendlyUrl: 'https://calendly.com/2090034-student/30min',
-            footerText: '© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT'
+            footerText: '© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT',
+            adminOnline: 'true'
         },
         checklist: [
             { label: 'Principles of Animation', done: true },
@@ -163,45 +170,89 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveJSON = (key, value) => localStorage.setItem(key, JSON.stringify(value));
     const escapeHTML = (str) => String(str).replace(/[&<>"']/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[tag]));
 
-    let siteConfig = { ...DEFAULTS.siteConfig, ...loadJSON('criyxen_site_config', {}) };
-    if (siteConfig.calendlyUrl === 'https://calendly.com/criyxen') {
-        siteConfig.calendlyUrl = DEFAULTS.siteConfig.calendlyUrl;
-        saveJSON('criyxen_site_config', siteConfig);
+    async function pushStoreToCloud(key, value) {
+        saveJSON(key, value);
+        if (!sbClient) return;
+        try {
+            await sbClient.from('portfolio_store').upsert({ key, value, updated_at: new Date().toISOString() });
+        } catch (err) {
+            console.warn('Supabase store sync error:', err);
+        }
     }
 
+    let siteConfig = { ...DEFAULTS.siteConfig, ...loadJSON('criyxen_site_config', {}) };
     let checklistData = loadJSON('criyxen_checklist', DEFAULTS.checklist);
     let roadmapData = loadJSON('criyxen_roadmap', DEFAULTS.roadmap);
     let streamSchedule = loadJSON('criyxen_stream_schedule', DEFAULTS.streamSchedule);
     let gamesList = loadJSON('criyxen_games', DEFAULTS.games);
     let hobbiesList = loadJSON('criyxen_hobbies', DEFAULTS.hobbies);
     let supportersData = loadJSON('criyxen_supporters', DEFAULTS.supporters);
-
-    // Ensure Top 10 Leaderboard is populated if older storage only had the initial 3 defaults
-    if (!localStorage.getItem('criyxen_top10_seeded')) {
-        const existingNames = new Set(supportersData.map(s => s.name.trim().toLowerCase()));
-        DEFAULTS.supporters.forEach(defSup => {
-            if (!existingNames.has(defSup.name.trim().toLowerCase()) && supportersData.length < 10) {
-                supportersData.push(defSup);
-                existingNames.add(defSup.name.trim().toLowerCase());
-            }
-        });
-        saveJSON('criyxen_supporters', supportersData);
-        localStorage.setItem('criyxen_top10_seeded', 'true');
-    }
-
     let registeredMembers = loadJSON('criyxen_members_db', []);
     let activeMember = loadJSON('criyxen_active_member', null);
     let customProjects = loadJSON('criyxen_custom_projects', []);
     let galleryItems = loadJSON('criyxen_gallery_items', DEFAULTS.galleryDefaults);
+    let chatHistory = loadJSON('criyxen_chat_history', [
+        { sender: 'Criyxen', role: 'admin', level: null, provider: 'CREATOR', is_donor: false, text: 'Welcome to Criyxen! Top 3 Donors & Top 3 Highest Level members earn special badges.', date: new Date().toISOString().slice(0, 10), time: '12:00 AM' }
+    ]);
+    let visitorLogs = loadJSON('criyxen_visitor_logs', []);
+
+    async function hydrateFromSupabase() {
+        if (!sbClient) return;
+        try {
+            const [storeRes, chatRes, supRes, memRes] = await Promise.all([
+                sbClient.from('portfolio_store').select('key, value'),
+                sbClient.from('chat_messages').select('*').order('id', { ascending: true }).limit(120),
+                sbClient.from('supporters').select('*').order('id', { ascending: true }),
+                sbClient.from('members').select('*').order('id', { ascending: true })
+            ]);
+
+            if (storeRes.data && storeRes.data.length) {
+                storeRes.data.forEach(row => {
+                    saveJSON(row.key, row.value);
+                    if (row.key === 'criyxen_site_config') siteConfig = { ...DEFAULTS.siteConfig, ...row.value };
+                    if (row.key === 'criyxen_checklist') checklistData = row.value;
+                    if (row.key === 'criyxen_roadmap') roadmapData = row.value;
+                    if (row.key === 'criyxen_stream_schedule') streamSchedule = row.value;
+                    if (row.key === 'criyxen_games') gamesList = row.value;
+                    if (row.key === 'criyxen_hobbies') hobbiesList = row.value;
+                    if (row.key === 'criyxen_custom_projects') customProjects = row.value;
+                    if (row.key === 'criyxen_gallery_items') galleryItems = row.value;
+                });
+            }
+
+            if (chatRes.data && chatRes.data.length) {
+                chatHistory = chatRes.data;
+                saveJSON('criyxen_chat_history', chatHistory);
+            }
+
+            if (supRes.data && supRes.data.length) {
+                supportersData = supRes.data;
+                saveJSON('criyxen_supporters', supportersData);
+            }
+
+            if (memRes.data) {
+                registeredMembers = memRes.data;
+                saveJSON('criyxen_members_db', registeredMembers);
+            }
+        } catch (err) {
+            console.warn('Supabase initial fetch fallback to local:', err);
+        }
+    }
+
+    await hydrateFromSupabase();
 
     if (activeMember && userRole === 'member') {
         const freshRecord = registeredMembers.find(m => m.username.toLowerCase() === activeMember.username.toLowerCase());
-        if (freshRecord && (freshRecord.status === 'banned' || freshRecord.status === 'deactivated')) {
-            alert(`Your account (${freshRecord.username}) is ${freshRecord.status.toUpperCase()}.`);
-            localStorage.removeItem('criyxen_active_member');
-            localStorage.removeItem('user_role');
-            (window.top || window).location.replace(loginPath);
-            return;
+        if (freshRecord) {
+            if (freshRecord.status === 'banned' || freshRecord.status === 'deactivated') {
+                alert(`Your account (${freshRecord.username}) is ${freshRecord.status.toUpperCase()}.`);
+                localStorage.removeItem('criyxen_active_member');
+                localStorage.removeItem('user_role');
+                (window.top || window).location.replace(loginPath);
+                return;
+            }
+            activeMember = freshRecord;
+            saveJSON('criyxen_active_member', activeMember);
         }
     }
 
@@ -213,6 +264,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const calendlyLink = document.getElementById('calendly-booking-link');
         if (calendlyLink && siteConfig.calendlyUrl) {
             calendlyLink.href = siteConfig.calendlyUrl;
+        }
+        const onlineBadge = document.getElementById('online-status-badge');
+        const isOnline = (siteConfig.adminOnline || localStorage.getItem('admin_is_online') || 'true') === 'true';
+        if (onlineBadge) {
+            onlineBadge.style.display = isOnline ? 'inline-block' : 'none';
         }
     }
     applySiteConfigToDOM();
@@ -321,7 +377,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showGateError('Contact Criyxen via Live Chat or michaelebin20@gmail.com to reset your member password.');
     });
 
-    unifiedLoginForm?.addEventListener('submit', (e) => {
+    unifiedLoginForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const username = document.getElementById('unified-user').value.trim();
         const password = document.getElementById('unified-pass').value.trim();
@@ -336,9 +392,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const found = registeredMembers.find(
+        let found = registeredMembers.find(
             m => m.username.toLowerCase() === username.toLowerCase() && m.password === password
         );
+
+        if (!found && sbClient) {
+            const { data } = await sbClient.from('members').select('*').ilike('username', username).eq('password', password).maybeSingle();
+            if (data) found = data;
+        }
+
         if (!found) {
             return showGateError('Invalid username or password.');
         }
@@ -356,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window.location.href = homePath;
     });
 
-    unifiedSignupForm?.addEventListener('submit', (e) => {
+    unifiedSignupForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const username = document.getElementById('gate-reg-user').value.trim();
         const email = document.getElementById('gate-reg-email').value.trim();
@@ -369,7 +431,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return showGateError('Username already exists.');
         }
 
-        const newMem = { username, email, password, provider: 'Member', xp: 0, status: 'active' };
+        let newMem = { username, email, password, provider: 'Member', xp: 0, status: 'active' };
+        if (sbClient) {
+            const { data, error } = await sbClient.from('members').insert([newMem]).select().single();
+            if (error) {
+                return showGateError('Username already taken or registration error.');
+            }
+            if (data) newMem = data;
+        }
+
         registeredMembers.push(newMem);
         saveJSON('criyxen_members_db', registeredMembers);
         saveJSON('criyxen_active_member', newMem);
@@ -388,122 +458,128 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ------------------------------------------------------------------
-    // 4. VISITOR LOG COUNTER, LIVE CLOCK, AVATAR & ADMIN ACCESS CONTROLS
+    // 4. VISITOR LOG COUNTER (SUPABASE), LIVE CLOCK, AVATAR & ADMIN CONTROLS
     // ------------------------------------------------------------------
     const counterElement = document.getElementById('counter');
-    let visitorLogs = loadJSON('criyxen_visitor_logs', []);
 
-    function logPortfolioVisit(roleOverride, nameOverride, pageLabel) {
-        let visits = parseInt(localStorage.getItem('site_visits') || '1248', 10);
-        visits++;
-        localStorage.setItem('site_visits', visits);
-
+    async function updateGlobalVisitorCounter(roleOverride, nameOverride, pageLabel) {
         const activeRole = roleOverride || localStorage.getItem('user_role') || 'guest';
         const activeName = nameOverride ||
             (activeMember ? activeMember.username : (localStorage.getItem('username') || 'Guest Viewer'));
 
         const now = new Date();
-        visitorLogs.unshift({
+        const logEntry = {
             visitor: activeName,
             role: activeRole.toUpperCase(),
             page: pageLabel || currentPage,
             date: now.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }),
             time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-        });
+        };
 
+        let visits = parseInt(localStorage.getItem('site_visits') || '1248', 10) + 1;
+
+        if (sbClient) {
+            try {
+                await sbClient.from('visitor_logs').insert([logEntry]);
+                const [{ count }, { data: recentLogs }] = await Promise.all([
+                    sbClient.from('visitor_logs').select('*', { count: 'exact', head: true }),
+                    sbClient.from('visitor_logs').select('*').order('id', { ascending: false }).limit(30)
+                ]);
+                if (typeof count === 'number') {
+                    visits = 1248 + count;
+                }
+                if (recentLogs && recentLogs.length) {
+                    visitorLogs = recentLogs;
+                }
+            } catch (err) {
+                visitorLogs.unshift(logEntry);
+            }
+        } else {
+            visitorLogs.unshift(logEntry);
+        }
+
+        localStorage.setItem('site_visits', visits);
         if (visitorLogs.length > 200) visitorLogs.length = 200;
         saveJSON('criyxen_visitor_logs', visitorLogs);
         return visits;
     }
 
-    if (inPagesFolder) {
-        const updatedVisits = logPortfolioVisit(userRole, null, currentPage);
-        if (counterElement) {
-            counterElement.innerText = String(updatedVisits).padStart(6, '0');
-            counterElement.style.cursor = 'pointer';
-            counterElement.title = 'Click to view recent Visitors log';
+    if (inPagesFolder && window.self === window.top) {
+        updateGlobalVisitorCounter(userRole, null, currentPage).then(updatedVisits => {
+            if (counterElement) {
+                counterElement.innerText = String(updatedVisits).padStart(6, '0');
+                counterElement.style.cursor = 'pointer';
+                counterElement.title = 'Click to view recent Visitors log';
 
-            const logDrawer = document.createElement('div');
-            logDrawer.id = 'visitor-log-drawer';
-            logDrawer.style.cssText = 'display:none; margin-top:10px; max-height:175px; overflow-y:auto; background:var(--bg-surface); border:1px solid var(--purple-border); border-radius:6px; padding:8px; text-align:left; font-size:0.72rem;';
-            counterElement.parentElement.appendChild(logDrawer);
+                const logDrawer = document.createElement('div');
+                logDrawer.id = 'visitor-log-drawer';
+                logDrawer.style.cssText = 'display:none; margin-top:10px; max-height:175px; overflow-y:auto; background:var(--bg-surface); border:1px solid var(--purple-border); border-radius:6px; padding:8px; text-align:left; font-size:0.72rem;';
+                counterElement.parentElement.appendChild(logDrawer);
 
-            const renderMiniVisitorLog = () => {
-                logDrawer.innerHTML = `<div style="font-family:'Orbitron'; font-size:0.62rem; color:var(--purple-bright); margin-bottom:6px; display:flex; justify-content:space-between;"><span>RECENT VISITORS LOG</span><span>${visitorLogs.length} LOGGED</span></div>` +
-                    visitorLogs.slice(0, 25).map(v => `
-                        <div style="padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.06); display:flex; justify-content:space-between; gap:6px;">
-                            <span><strong style="color:${v.role === 'ADMIN' ? 'var(--red-bright)' : v.role === 'MEMBER' ? 'var(--purple-bright)' : 'var(--text-main)'};">${escapeHTML(v.visitor)}</strong> <span style="font-size:0.62rem; color:var(--text-muted);">(${escapeHTML(v.role)})</span></span>
-                            <span style="color:var(--text-muted); font-size:0.64rem; white-space:nowrap;">${v.time}</span>
-                        </div>
-                    `).join('');
-            };
-            renderMiniVisitorLog();
-
-            counterElement.addEventListener('click', () => {
+                const renderMiniVisitorLog = () => {
+                    logDrawer.innerHTML = `<div style="font-family:'Orbitron'; font-size:0.62rem; color:var(--purple-bright); margin-bottom:6px; display:flex; justify-content:space-between;"><span>RECENT VISITORS LOG</span><span>${visitorLogs.length} LOGGED</span></div>` +
+                        visitorLogs.slice(0, 25).map(v => `
+                            <div style="padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.06); display:flex; justify-content:space-between; gap:6px;">
+                                <span><strong style="color:${v.role === 'ADMIN' ? 'var(--red-bright)' : v.role === 'MEMBER' ? 'var(--purple-bright)' : 'var(--text-main)'};">${escapeHTML(v.visitor)}</strong> <span style="font-size:0.62rem; color:var(--text-muted);">(${escapeHTML(v.role)})</span></span>
+                                <span style="color:var(--text-muted); font-size:0.64rem; white-space:nowrap;">${v.time}</span>
+                            </div>
+                        `).join('');
+                };
                 renderMiniVisitorLog();
-                logDrawer.style.display = logDrawer.style.display === 'none' ? 'block' : 'none';
-            });
-        }
+
+                counterElement.addEventListener('click', () => {
+                    renderMiniVisitorLog();
+                    logDrawer.style.display = logDrawer.style.display === 'none' ? 'block' : 'none';
+                });
+            }
+        });
+    } else if (counterElement) {
+        const cachedVisits = parseInt(localStorage.getItem('site_visits') || '1248', 10);
+        counterElement.innerText = String(cachedVisits).padStart(6, '0');
     }
 
-    const deviceClockEl = document.getElementById('device-live-clock');
-    if (deviceClockEl) {
-        const tick = () => {
-            const now = new Date();
-            deviceClockEl.textContent = `${now.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} • ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-        };
-        tick();
-        setInterval(tick, 1000);
+    // Live Digital Date, Clock & Time Zone of the Viewing Visitor
+    const liveClockEl = document.getElementById('device-live-clock');
+    function updateLiveClock() {
+        if (!liveClockEl) return;
+        const now = new Date();
+        const dateStr = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
+        const timeStr = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const tzParts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(now);
+        const shortTz = tzParts.find(part => part.type === 'timeZoneName')?.value || '';
+        const viewerRegion = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local Time';
+        liveClockEl.textContent = `${dateStr} • ${timeStr} ${shortTz}`.trim();
+        liveClockEl.title = `Your Local Time (${viewerRegion})`;
+    }
+    if (liveClockEl) {
+        updateLiveClock();
+        setInterval(updateLiveClock, 1000);
     }
 
+    // Avatar & Admin Access Controls Initialization
+    const avatarEditTriggers = document.querySelectorAll('.edit-avatar-btn, #edit-avatar-trigger, .avatar-edit-trigger, [data-edit-avatar]');
     const savedAvatarSrc = localStorage.getItem(`criyxen_avatar_src_${avatarScope}`);
     const savedTransform = loadJSON(`criyxen_avatar_transform_${avatarScope}`, { zoom: 1, x: 0, y: 0 });
+
     document.querySelectorAll('.profile-avatar').forEach(img => {
         img.src = savedAvatarSrc || defaultPageAvatar;
         img.style.transform = `scale(${savedTransform.zoom}) translate(${savedTransform.x}px, ${savedTransform.y}px)`;
     });
 
-    const authBtn = document.getElementById('auth-btn');
-    const adminPanel = document.getElementById('admin-control-panel');
-    const onlineStatusBadge = document.getElementById('online-status-badge');
-    const avatarEditTriggers = document.querySelectorAll('.avatar-edit-trigger');
-    const adminOnlyElements = document.querySelectorAll('.admin-only');
-
-    if (onlineStatusBadge) {
-        onlineStatusBadge.style.display = localStorage.getItem('admin_is_online') === 'true' ? 'inline-block' : 'none';
+    if (userRole === 'admin') {
+        document.querySelectorAll('.admin-only').forEach(el => {
+            el.style.display = '';
+        });
     }
 
+    const authBtn = document.getElementById('auth-btn');
     if (authBtn) {
-        if (userRole === 'admin') {
-            authBtn.textContent = 'Sign Out';
-            if (adminPanel) adminPanel.style.display = 'block';
-            avatarEditTriggers.forEach(btn => btn.style.display = 'flex');
-            adminOnlyElements.forEach(el => el.style.display = 'block');
-
-            authBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                if (confirm('Sign out of Admin Mode?')) {
-                    localStorage.removeItem('user_role');
-                    localStorage.removeItem('username');
-                    localStorage.setItem('admin_is_online', 'false');
-                    sessionStorage.removeItem('criyxen_autoplay_music');
-                    (window.top || window).location.href = loginPath;
-                }
-            });
-        } else {
-            authBtn.textContent = 'Switch Role';
-            if (adminPanel) adminPanel.style.display = 'none';
-            avatarEditTriggers.forEach(btn => btn.style.display = 'none');
-            adminOnlyElements.forEach(el => el.style.display = 'none');
-
-            authBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                localStorage.removeItem('user_role');
-                localStorage.removeItem('criyxen_active_member');
-                sessionStorage.removeItem('criyxen_autoplay_music');
-                (window.top || window).location.href = loginPath;
-            });
-        }
+        authBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            localStorage.removeItem('user_role');
+            localStorage.removeItem('criyxen_active_member');
+            (window.top || window).location.replace(loginPath);
+        });
     }
 
     // ------------------------------------------------------------------
@@ -531,8 +607,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const proRoadmapEl = document.getElementById('pro-roadmap-timeline');
         if (proRoadmapEl) {
             proRoadmapEl.innerHTML = '';
-
-            // On Home page, show ONLY the current roadmap phase being worked on
             let phasesToRender = roadmapData;
             if (currentPage === 'home.html') {
                 const activePhases = roadmapData.filter(s => s.status === 'in-progress' || s.status === 'active');
@@ -604,7 +678,6 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // Aggregate total donations per supporter (case-insensitive) for Top 10 ranking
         const donorTotalsMap = new Map();
         supportersData.forEach(entry => {
             const rawName = (entry.name || 'Anonymous').trim();
@@ -651,14 +724,21 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target === donationModal) donationModal.style.display = 'none';
     });
 
-    document.getElementById('donation-form')?.addEventListener('submit', (e) => {
+    document.getElementById('donation-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const donorName = document.getElementById('donor-name').value.trim();
         const amount = parseInt(document.getElementById('donation-amount').value.trim(), 10);
         const donorMsg = document.getElementById('donor-message').value.trim() || `Supporting ${siteConfig.brandTitle}!`;
 
         if (donorName && amount >= 10) {
-            supportersData.push({ name: donorName, amount, message: donorMsg });
+            const newSup = { name: donorName, amount, message: donorMsg };
+            if (sbClient) {
+                const { data } = await sbClient.from('supporters').insert([newSup]).select().single();
+                if (data) supportersData.push(data);
+                else supportersData.push(newSup);
+            } else {
+                supportersData.push(newSup);
+            }
             saveJSON('criyxen_supporters', supportersData);
             alert(`Thank you, ${donorName}! Your ₱${amount} support has been recorded.`);
             e.target.reset();
@@ -695,7 +775,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const artIdx = galleryItems.findIndex(g => g.id === id);
             if (artIdx !== -1) {
                 galleryItems[artIdx].views = (galleryItems[artIdx].views || 0) + 1;
-                saveJSON('criyxen_gallery_items', galleryItems);
+                pushStoreToCloud('criyxen_gallery_items', galleryItems);
                 renderGalleryContainers();
             }
         }
@@ -767,7 +847,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }));
     });
 
-    document.getElementById('add-project-btn')?.addEventListener('click', () => {
+    document.getElementById('add-project-btn')?.addEventListener('click', async () => {
         if (userRole !== 'admin') return;
         const title = prompt('Project Title:');
         if (!title) return;
@@ -776,7 +856,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const tierInput = (prompt('Access Level (public, member, supporter):', 'public') || 'public').toLowerCase();
         const access = ['public', 'member', 'supporter'].includes(tierInput) ? tierInput : 'public';
         customProjects.push({ title, category: category.toUpperCase(), desc, access });
-        saveJSON('criyxen_custom_projects', customProjects);
+        await pushStoreToCloud('criyxen_custom_projects', customProjects);
         location.reload();
     });
 
@@ -905,7 +985,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const access = document.getElementById('gal-access')?.value || 'public';
         if (file && title) {
             const reader = new FileReader();
-            reader.onload = (ev) => {
+            reader.onload = async (ev) => {
                 galleryItems.unshift({
                     id: `art_${Date.now()}`,
                     img: ev.target.result,
@@ -914,7 +994,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     access,
                     views: 1
                 });
-                saveJSON('criyxen_gallery_items', galleryItems);
+                await pushStoreToCloud('criyxen_gallery_items', galleryItems);
                 location.reload();
             };
             reader.readAsDataURL(file);
@@ -983,7 +1063,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const editToggleBtn = document.getElementById('edit-content-btn');
     if (editToggleBtn && userRole === 'admin') {
         let isEditing = false;
-        editToggleBtn.addEventListener('click', () => {
+        editToggleBtn.addEventListener('click', async () => {
             isEditing = !isEditing;
             editableFields.forEach((field, idx) => {
                 field.setAttribute('contenteditable', isEditing);
@@ -993,10 +1073,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     const cfgKey = field.getAttribute('data-cfg');
                     if (cfgKey) {
                         siteConfig[cfgKey] = field.textContent.trim();
-                        saveJSON('criyxen_site_config', siteConfig);
                     }
                 }
             });
+            if (!isEditing) {
+                await pushStoreToCloud('criyxen_site_config', siteConfig);
+            }
             editToggleBtn.textContent = isEditing ? 'Save Edits' : 'Enable Live Editing';
         });
     }
@@ -1178,7 +1260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ------------------------------------------------------------------
-    // 8. GLOBAL MODERATED POP-UP LIVE CHAT
+    // 8. GLOBAL REAL-TIME MODERATED POP-UP LIVE CHAT (SUPABASE)
     // ------------------------------------------------------------------
     if (inPagesFolder && !isInsidePersistentFrame && !document.getElementById('chat-toggle-btn')) {
         document.body.insertAdjacentHTML('beforeend', `
@@ -1232,7 +1314,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <button type="button" id="cancel-connect-btn" class="btn-neon btn-sm" style="margin-left:auto;">Close</button>
                         </div>
                     </div>
-                    <div class="chat-messages" id="chat-messages"></div>
+                    <div class="chat-messages" id="chat-messages" aria-live="polite" aria-atomic="false" role="log"></div>
                     <div id="chat-mod-warning" class="chat-mod-warning"></div>
                     <form class="chat-input-area" id="chat-send-form">
                         <input type="text" id="chat-msg-input" placeholder="Write a message..." maxlength="220" autocomplete="off">
@@ -1256,7 +1338,7 @@ document.addEventListener('DOMContentLoaded', () => {
         sessionStorage.setItem('criyxen_session_guest_name', sessionGuestName);
     }
 
-    function addMemberXP(points) {
+    async function addMemberXP(points) {
         if (!activeMember || userRole === 'admin') return;
         activeMember.xp = (activeMember.xp || 0) + points;
         saveJSON('criyxen_active_member', activeMember);
@@ -1264,6 +1346,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (idx !== -1) {
             registeredMembers[idx].xp = activeMember.xp;
             saveJSON('criyxen_members_db', registeredMembers);
+        }
+        if (sbClient) {
+            await sbClient.from('members').update({ xp: activeMember.xp }).ilike('username', activeMember.username);
         }
         updateChatIdentityUI();
         renderChatMessages();
@@ -1311,6 +1396,7 @@ document.addEventListener('DOMContentLoaded', () => {
             roleBadge.className = 'chat-badge badge-member';
             roleBadge.textContent = id.provider === 'Member' ? 'MEMBER' : id.provider.toUpperCase();
             ranksEl.innerHTML = buildSpecialRankBadgesHTML(id.name, false);
+            openBtn.style.display = 'inline-block';
             openBtn.textContent = 'Account';
             logoutBtn.style.display = 'inline-block';
         } else {
@@ -1318,22 +1404,21 @@ document.addEventListener('DOMContentLoaded', () => {
             lvlBadge.style.display = 'none';
             roleBadge.style.display = 'none';
             ranksEl.innerHTML = buildSpecialRankBadgesHTML(id.name, false);
+            openBtn.style.display = 'inline-block';
             openBtn.textContent = 'Join / Connect';
             logoutBtn.style.display = 'none';
         }
     }
 
-    let chatHistory = loadJSON('criyxen_chat_history', [
-        { sender: 'Criyxen', role: 'admin', level: null, provider: 'CREATOR', isDonor: false, text: 'Welcome to Criyxen! Top 3 Donors & Top 3 Highest Level members earn special badges.', date: new Date().toISOString().slice(0, 10), time: '12:00 AM' }
-    ]);
-
     function renderChatMessages() {
         if (!chatMessagesEl) return;
+        const isAtBottom = chatMessagesEl.scrollHeight - chatMessagesEl.scrollTop <= chatMessagesEl.clientHeight + 50;
+
         chatMessagesEl.innerHTML = '';
         chatHistory.forEach(msg => {
             const bubble = document.createElement('div');
             const isAdmin = msg.role === 'admin';
-            const donorLive = msg.isDonor || hasDonated(msg.sender);
+            const donorLive = msg.is_donor || msg.isDonor || hasDonated(msg.sender);
             bubble.className = `chat-msg-bubble ${isAdmin ? 'admin-user' : donorLive ? 'donor-user' : msg.role === 'member' ? 'connected-user' : ''}`;
             const memberRecord = registeredMembers.find(m => m.username.toLowerCase() === msg.sender.toLowerCase());
             const liveLevel = memberRecord ? calculateLevel(memberRecord.xp) : msg.level;
@@ -1351,7 +1436,53 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
             chatMessagesEl.appendChild(bubble);
         });
-        chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+
+        if (isAtBottom || chatHistory.length <= 2) {
+            chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+        }
+    }
+
+    if (sbClient) {
+        sbClient.channel('criyxen-realtime-hub')
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload) => {
+                const incoming = payload.new;
+                if (!chatHistory.some(m => m.id && m.id === incoming.id)) {
+                    chatHistory.push(incoming);
+                    saveJSON('criyxen_chat_history', chatHistory);
+                    renderChatMessages();
+                }
+            })
+            .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_messages' }, (payload) => {
+                chatHistory = chatHistory.filter(m => m.id !== payload.old.id);
+                saveJSON('criyxen_chat_history', chatHistory);
+                renderChatMessages();
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'supporters' }, async () => {
+                const { data } = await sbClient.from('supporters').select('*').order('id', { ascending: true });
+                if (data) {
+                    supportersData = data;
+                    saveJSON('criyxen_supporters', supportersData);
+                    renderStreamScheduleAndLeaderboard();
+                    renderChatMessages();
+                }
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'portfolio_store' }, (payload) => {
+                const row = payload.new;
+                if (!row) return;
+                saveJSON(row.key, row.value);
+                if (row.key === 'criyxen_site_config') {
+                    siteConfig = { ...DEFAULTS.siteConfig, ...row.value };
+                    applySiteConfigToDOM();
+                } else if (row.key === 'criyxen_stream_schedule') {
+                    streamSchedule = row.value;
+                    renderStreamScheduleAndLeaderboard();
+                } else if (row.key === 'criyxen_checklist' || row.key === 'criyxen_roadmap') {
+                    if (row.key === 'criyxen_checklist') checklistData = row.value;
+                    if (row.key === 'criyxen_roadmap') roadmapData = row.value;
+                    renderChecklistAndRoadmap();
+                }
+            })
+            .subscribe();
     }
 
     if (chatToggleBtn && chatPopupBox) {
@@ -1370,7 +1501,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         document.getElementById('chat-close-btn')?.addEventListener('click', () => {
             chatPopupBox.style.display = 'none';
-            chatToggleBtn.style.display = 'inline-flex';
+            chatToggleBtn.style.display = 'inline-block';
             sessionStorage.setItem('criyxen_chat_open', 'false');
         });
 
@@ -1395,53 +1526,78 @@ document.addEventListener('DOMContentLoaded', () => {
             el.style.display = 'block';
         };
 
-        document.getElementById('submit-register-btn')?.addEventListener('click', () => {
+        const refreshChatAuthState = () => {
+            userRole = localStorage.getItem('user_role');
+            activeMember = loadJSON('criyxen_active_member', null);
+            drawer.style.display = 'none';
+            updateChatIdentityUI();
+            renderChatMessages();
+            const frame = document.getElementById('criyxen-page-frame');
+            if (frame && frame.contentWindow) frame.contentWindow.location.reload();
+        };
+
+        document.getElementById('submit-register-btn')?.addEventListener('click', async () => {
             const username = document.getElementById('reg-username').value.trim();
             const email = document.getElementById('reg-email').value.trim();
             const password = document.getElementById('reg-password').value.trim();
             if (!username || !email || !password) return showChatErr('Fill in all fields.');
             if (isReservedName(username)) return showChatErr('"Criyxen" is locked.');
             if (registeredMembers.some(m => m.username.toLowerCase() === username.toLowerCase())) return showChatErr('Username taken.');
-            const m = { username, email, password, provider: 'Member', xp: 0, status: 'active' };
+
+            let m = { username, email, password, provider: 'Member', xp: 0, status: 'active' };
+            if (sbClient) {
+                const { data, error } = await sbClient.from('members').insert([m]).select().single();
+                if (error) return showChatErr('Username already taken.');
+                if (data) m = data;
+            }
             registeredMembers.push(m);
             saveJSON('criyxen_members_db', registeredMembers);
             saveJSON('criyxen_active_member', m);
             localStorage.setItem('user_role', 'member');
-            location.reload();
+            refreshChatAuthState();
         });
 
-        document.getElementById('submit-mem-login-btn')?.addEventListener('click', () => {
+        document.getElementById('submit-mem-login-btn')?.addEventListener('click', async () => {
             const username = document.getElementById('mem-login-user').value.trim();
             const password = document.getElementById('mem-login-pass').value.trim();
-            const found = registeredMembers.find(m => m.username.toLowerCase() === username.toLowerCase() && m.password === password);
+            let found = registeredMembers.find(m => m.username.toLowerCase() === username.toLowerCase() && m.password === password);
+            if (!found && sbClient) {
+                const { data } = await sbClient.from('members').select('*').ilike('username', username).eq('password', password).maybeSingle();
+                if (data) found = data;
+            }
             if (!found) return showChatErr('Invalid credentials.');
             if (found.status !== 'active') return showChatErr(`Account is ${found.status}.`);
             saveJSON('criyxen_active_member', found);
             localStorage.setItem('user_role', 'member');
-            location.reload();
+            refreshChatAuthState();
         });
 
-        document.getElementById('save-connect-btn')?.addEventListener('click', () => {
+        document.getElementById('save-connect-btn')?.addEventListener('click', async () => {
             const provider = document.getElementById('connect-provider').value;
             const handle = document.getElementById('connect-handle').value.trim();
             const customName = document.getElementById('connect-custom-name').value.trim();
             if (!handle || !customName) return showChatErr('Enter handle and display name.');
             if (isReservedName(customName)) return showChatErr('"Criyxen" is locked.');
+
             let existing = registeredMembers.find(m => m.username.toLowerCase() === customName.toLowerCase());
             if (!existing) {
                 existing = { username: customName, handle, provider, xp: 0, status: 'active' };
+                if (sbClient) {
+                    const { data } = await sbClient.from('members').insert([existing]).select().single();
+                    if (data) existing = data;
+                }
                 registeredMembers.push(existing);
                 saveJSON('criyxen_members_db', registeredMembers);
             }
             saveJSON('criyxen_active_member', existing);
             localStorage.setItem('user_role', 'member');
-            location.reload();
+            refreshChatAuthState();
         });
 
         document.getElementById('member-logout-btn')?.addEventListener('click', () => {
             localStorage.removeItem('criyxen_active_member');
             localStorage.setItem('user_role', 'guest');
-            location.reload();
+            refreshChatAuthState();
         });
     }
 
@@ -1449,7 +1605,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastMsg = '';
     let lastTime = 0;
 
-    document.getElementById('chat-send-form')?.addEventListener('submit', (e) => {
+    document.getElementById('chat-send-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = document.getElementById('chat-msg-input');
         const warn = document.getElementById('chat-mod-warning');
@@ -1469,23 +1625,34 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        if (activeMember && userRole !== 'admin') addMemberXP(25);
+        if (activeMember && userRole !== 'admin') await addMemberXP(25);
         const id = getActiveChatIdentity();
         const now = new Date();
-        chatHistory.push({
+        const msgObj = {
             sender: id.name,
             role: id.role,
             level: id.level,
             provider: id.provider || '',
-            isDonor: id.isDonor,
+            is_donor: id.isDonor,
             text,
             date: now.toISOString().slice(0, 10),
             time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        });
+        };
+
         lastMsg = text;
         lastTime = Date.now();
-        saveJSON('criyxen_chat_history', chatHistory);
         input.value = '';
+
+        if (sbClient) {
+            const { data } = await sbClient.from('chat_messages').insert([msgObj]).select().single();
+            if (data && !chatHistory.some(m => m.id === data.id)) {
+                chatHistory.push(data);
+            }
+        } else {
+            chatHistory.push(msgObj);
+        }
+
+        saveJSON('criyxen_chat_history', chatHistory);
         updateChatIdentityUI();
         renderChatMessages();
     });
@@ -1503,51 +1670,54 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         const onlineToggle = document.getElementById('cfg-online-status');
-        if (onlineToggle) onlineToggle.value = localStorage.getItem('admin_is_online') === 'true' ? 'true' : 'false';
+        if (onlineToggle) onlineToggle.value = (siteConfig.adminOnline || localStorage.getItem('admin_is_online') || 'true') === 'true' ? 'true' : 'false';
 
-        document.getElementById('save-site-config-form')?.addEventListener('submit', (e) => {
+        document.getElementById('save-site-config-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             cfgFields.forEach(key => {
                 const el = document.getElementById(`cfg-${key}`);
                 if (el) siteConfig[key] = el.value.trim();
             });
-            saveJSON('criyxen_site_config', siteConfig);
-            if (onlineToggle) localStorage.setItem('admin_is_online', onlineToggle.value);
+            if (onlineToggle) {
+                siteConfig.adminOnline = onlineToggle.value;
+                localStorage.setItem('admin_is_online', onlineToggle.value);
+            }
+            await pushStoreToCloud('criyxen_site_config', siteConfig);
             applySiteConfigToDOM();
-            alert('Site identity, profile, Calendly & status updated across all pages!');
+            alert('Site identity, profile, Calendly & status synced globally!');
         });
 
-        document.getElementById('mgr-add-game-form')?.addEventListener('submit', (e) => {
+        document.getElementById('mgr-add-game-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const val = document.getElementById('mgr-game-input').value.trim();
             if (!val) return;
             gamesList.push(val);
-            saveJSON('criyxen_games', gamesList);
+            await pushStoreToCloud('criyxen_games', gamesList);
             document.getElementById('mgr-game-input').value = '';
             renderManager();
         });
 
-        document.getElementById('mgr-add-hobby-form')?.addEventListener('submit', (e) => {
+        document.getElementById('mgr-add-hobby-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const val = document.getElementById('mgr-hobby-input').value.trim();
             if (!val) return;
             hobbiesList.push(val);
-            saveJSON('criyxen_hobbies', hobbiesList);
+            await pushStoreToCloud('criyxen_hobbies', hobbiesList);
             document.getElementById('mgr-hobby-input').value = '';
             renderManager();
         });
 
-        document.getElementById('mgr-add-check-form')?.addEventListener('submit', (e) => {
+        document.getElementById('mgr-add-check-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const label = document.getElementById('mgr-check-label').value.trim();
             if (!label) return;
             checklistData.push({ label, done: false });
-            saveJSON('criyxen_checklist', checklistData);
+            await pushStoreToCloud('criyxen_checklist', checklistData);
             document.getElementById('mgr-check-label').value = '';
             renderManager();
         });
 
-        document.getElementById('mgr-add-rm-form')?.addEventListener('submit', (e) => {
+        document.getElementById('mgr-add-rm-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const phase = document.getElementById('mgr-rm-phase').value.trim().toUpperCase() || 'PHASE';
             const title = document.getElementById('mgr-rm-title').value.trim();
@@ -1557,7 +1727,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const deliverables = delivRaw ? delivRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
             if (!title) return;
             roadmapData.push({ phase, title, status, desc, deliverables });
-            saveJSON('criyxen_roadmap', roadmapData);
+            await pushStoreToCloud('criyxen_roadmap', roadmapData);
             e.target.reset();
             renderManager();
         });
@@ -1604,7 +1774,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const todayISO = toISODateLocal(new Date());
 
             calGridEl.innerHTML = '';
-
             for (let i = 0; i < firstDayOfWeek; i++) {
                 const empty = document.createElement('div');
                 empty.className = 'sched-cal-empty';
@@ -1638,17 +1807,14 @@ document.addEventListener('DOMContentLoaded', () => {
             calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() - 1, 1);
             renderScheduleCalendar();
         });
-
         document.getElementById('cal-next-month')?.addEventListener('click', () => {
             calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() + 1, 1);
             renderScheduleCalendar();
         });
-
         document.getElementById('cal-show-all-btn')?.addEventListener('click', () => {
             filterBySelectedDate = false;
             renderManager();
         });
-
         schedDateInput?.addEventListener('change', (e) => {
             if (!e.target.value) return;
             selectedCalDate = e.target.value;
@@ -1659,7 +1825,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderManager();
         });
 
-        document.getElementById('mgr-add-sched-form')?.addEventListener('submit', (e) => {
+        document.getElementById('mgr-add-sched-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const isoDate = schedDateInput?.value;
             const timeVal = schedTimeInput?.value;
@@ -1679,25 +1845,33 @@ document.addEventListener('DOMContentLoaded', () => {
                 const keyB = `${b.isoDate || '9999-99-99'}T${b.time || '00:00'}`;
                 return keyA.localeCompare(keyB);
             });
-            saveJSON('criyxen_stream_schedule', streamSchedule);
+            await pushStoreToCloud('criyxen_stream_schedule', streamSchedule);
             document.getElementById('mgr-sched-act').value = '';
             renderScheduleCalendar();
             renderManager();
         });
 
-        document.getElementById('mgr-add-sup-form')?.addEventListener('submit', (e) => {
+        document.getElementById('mgr-add-sup-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const name = document.getElementById('mgr-sup-name').value.trim();
             const amount = parseInt(document.getElementById('mgr-sup-amt').value, 10);
             const message = document.getElementById('mgr-sup-msg').value.trim() || `Supporting ${siteConfig.brandTitle}!`;
             if (!name || isNaN(amount) || amount <= 0) return;
-            supportersData.push({ name, amount, message });
+
+            const newSup = { name, amount, message };
+            if (sbClient) {
+                const { data } = await sbClient.from('supporters').insert([newSup]).select().single();
+                if (data) supportersData.push(data);
+                else supportersData.push(newSup);
+            } else {
+                supportersData.push(newSup);
+            }
             saveJSON('criyxen_supporters', supportersData);
             e.target.reset();
             renderManager();
         });
 
-        document.getElementById('mgr-add-proj-form')?.addEventListener('submit', (e) => {
+        document.getElementById('mgr-add-proj-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const title = document.getElementById('mgr-proj-title').value.trim();
             const category = document.getElementById('mgr-proj-cat').value.trim().toUpperCase() || 'ANIMATION';
@@ -1705,7 +1879,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const access = document.getElementById('mgr-proj-tier').value;
             if (!title) return;
             customProjects.push({ title, category, desc, access });
-            saveJSON('criyxen_custom_projects', customProjects);
+            await pushStoreToCloud('criyxen_custom_projects', customProjects);
             e.target.reset();
             renderManager();
         });
@@ -1718,9 +1892,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const access = document.getElementById('mgr-gal-tier').value;
             if (!file || !title) return;
             const reader = new FileReader();
-            reader.onload = (ev) => {
+            reader.onload = async (ev) => {
                 galleryItems.unshift({ id: `art_${Date.now()}`, img: ev.target.result, title, caption, access, views: 1 });
-                saveJSON('criyxen_gallery_items', galleryItems);
+                await pushStoreToCloud('criyxen_gallery_items', galleryItems);
                 e.target.reset();
                 renderManager();
             };
@@ -1743,7 +1917,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tbody.innerHTML = '';
             let matches = 0;
             chatHistory.forEach((msg, idx) => {
-                const effRole = msg.role === 'admin' ? 'admin' : (msg.isDonor || hasDonated(msg.sender)) ? 'supporter' : msg.role;
+                const effRole = msg.role === 'admin' ? 'admin' : (msg.is_donor || msg.isDonor || hasDonated(msg.sender)) ? 'supporter' : msg.role;
                 if (uQ && !msg.sender.toLowerCase().includes(uQ)) return;
                 if (rQ !== 'all' && effRole !== rQ) return;
                 if (dQ && (msg.date || '') !== dQ) return;
@@ -1761,8 +1935,13 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!matches) tbody.innerHTML = '<tr><td colspan="5">No chat messages match the filter.</td></tr>';
             tbody.querySelectorAll('[data-del-chat]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    chatHistory.splice(parseInt(btn.getAttribute('data-del-chat'), 10), 1);
+                btn.addEventListener('click', async () => {
+                    const idx = parseInt(btn.getAttribute('data-del-chat'), 10);
+                    const target = chatHistory[idx];
+                    if (sbClient && target?.id) {
+                        await sbClient.from('chat_messages').delete().eq('id', target.id);
+                    }
+                    chatHistory.splice(idx, 1);
                     saveJSON('criyxen_chat_history', chatHistory);
                     renderManager();
                 });
@@ -1798,9 +1977,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     row.innerHTML = `<span>${escapeHTML(g)}</span><button class="btn-danger-sm" data-del-game="${idx}">Delete</button>`;
                     gamesEl.appendChild(row);
                 });
-                gamesEl.querySelectorAll('[data-del-game]').forEach(btn => btn.addEventListener('click', () => {
+                gamesEl.querySelectorAll('[data-del-game]').forEach(btn => btn.addEventListener('click', async () => {
                     gamesList.splice(parseInt(btn.getAttribute('data-del-game'), 10), 1);
-                    saveJSON('criyxen_games', gamesList);
+                    await pushStoreToCloud('criyxen_games', gamesList);
                     renderManager();
                 }));
             }
@@ -1814,9 +1993,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     row.innerHTML = `<span>${escapeHTML(h)}</span><button class="btn-danger-sm" data-del-hobby="${idx}">Delete</button>`;
                     hobbiesEl.appendChild(row);
                 });
-                hobbiesEl.querySelectorAll('[data-del-hobby]').forEach(btn => btn.addEventListener('click', () => {
+                hobbiesEl.querySelectorAll('[data-del-hobby]').forEach(btn => btn.addEventListener('click', async () => {
                     hobbiesList.splice(parseInt(btn.getAttribute('data-del-hobby'), 10), 1);
-                    saveJSON('criyxen_hobbies', hobbiesList);
+                    await pushStoreToCloud('criyxen_hobbies', hobbiesList);
                     renderManager();
                 }));
             }
@@ -1836,15 +2015,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                     chkList.appendChild(row);
                 });
-                chkList.querySelectorAll('[data-toggle-chk]').forEach(btn => btn.addEventListener('click', () => {
+                chkList.querySelectorAll('[data-toggle-chk]').forEach(btn => btn.addEventListener('click', async () => {
                     const i = parseInt(btn.getAttribute('data-toggle-chk'), 10);
                     checklistData[i].done = !checklistData[i].done;
-                    saveJSON('criyxen_checklist', checklistData);
+                    await pushStoreToCloud('criyxen_checklist', checklistData);
                     renderManager();
                 }));
-                chkList.querySelectorAll('[data-del-chk]').forEach(btn => btn.addEventListener('click', () => {
+                chkList.querySelectorAll('[data-del-chk]').forEach(btn => btn.addEventListener('click', async () => {
                     checklistData.splice(parseInt(btn.getAttribute('data-del-chk'), 10), 1);
-                    saveJSON('criyxen_checklist', checklistData);
+                    await pushStoreToCloud('criyxen_checklist', checklistData);
                     renderManager();
                 }));
             }
@@ -1871,14 +2050,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                     rmList.appendChild(row);
                 });
-                rmList.querySelectorAll('[data-rm-status]').forEach(sel => sel.addEventListener('change', () => {
+                rmList.querySelectorAll('[data-rm-status]').forEach(sel => sel.addEventListener('change', async () => {
                     roadmapData[parseInt(sel.getAttribute('data-rm-status'), 10)].status = sel.value;
-                    saveJSON('criyxen_roadmap', roadmapData);
+                    await pushStoreToCloud('criyxen_roadmap', roadmapData);
                     renderManager();
                 }));
-                rmList.querySelectorAll('[data-del-rm]').forEach(btn => btn.addEventListener('click', () => {
+                rmList.querySelectorAll('[data-del-rm]').forEach(btn => btn.addEventListener('click', async () => {
                     roadmapData.splice(parseInt(btn.getAttribute('data-del-rm'), 10), 1);
-                    saveJSON('criyxen_roadmap', roadmapData);
+                    await pushStoreToCloud('criyxen_roadmap', roadmapData);
                     renderManager();
                 }));
             }
@@ -1914,15 +2093,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     });
                 }
 
-                schedList.querySelectorAll('[data-live-sched]').forEach(btn => btn.addEventListener('click', () => {
+                schedList.querySelectorAll('[data-live-sched]').forEach(btn => btn.addEventListener('click', async () => {
                     const i = parseInt(btn.getAttribute('data-live-sched'), 10);
                     streamSchedule = streamSchedule.map((s, sIdx) => ({ ...s, isLiveDay: sIdx === i }));
-                    saveJSON('criyxen_stream_schedule', streamSchedule);
+                    await pushStoreToCloud('criyxen_stream_schedule', streamSchedule);
                     renderManager();
                 }));
-                schedList.querySelectorAll('[data-del-sched]').forEach(btn => btn.addEventListener('click', () => {
+                schedList.querySelectorAll('[data-del-sched]').forEach(btn => btn.addEventListener('click', async () => {
                     streamSchedule.splice(parseInt(btn.getAttribute('data-del-sched'), 10), 1);
-                    saveJSON('criyxen_stream_schedule', streamSchedule);
+                    await pushStoreToCloud('criyxen_stream_schedule', streamSchedule);
                     renderScheduleCalendar();
                     renderManager();
                 }));
@@ -1947,13 +2126,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                     projList.appendChild(row);
                 });
-                projList.querySelectorAll('[data-proj-tier]').forEach(sel => sel.addEventListener('change', () => {
+                projList.querySelectorAll('[data-proj-tier]').forEach(sel => sel.addEventListener('change', async () => {
                     customProjects[parseInt(sel.getAttribute('data-proj-tier'), 10)].access = sel.value;
-                    saveJSON('criyxen_custom_projects', customProjects);
+                    await pushStoreToCloud('criyxen_custom_projects', customProjects);
                 }));
-                projList.querySelectorAll('[data-del-proj]').forEach(btn => btn.addEventListener('click', () => {
+                projList.querySelectorAll('[data-del-proj]').forEach(btn => btn.addEventListener('click', async () => {
                     customProjects.splice(parseInt(btn.getAttribute('data-del-proj'), 10), 1);
-                    saveJSON('criyxen_custom_projects', customProjects);
+                    await pushStoreToCloud('criyxen_custom_projects', customProjects);
                     renderManager();
                 }));
             }
@@ -1981,22 +2160,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                     galList.appendChild(row);
                 });
-                galList.querySelectorAll('[data-gal-tier]').forEach(sel => sel.addEventListener('change', () => {
+                galList.querySelectorAll('[data-gal-tier]').forEach(sel => sel.addEventListener('change', async () => {
                     galleryItems[parseInt(sel.getAttribute('data-gal-tier'), 10)].access = sel.value;
-                    saveJSON('criyxen_gallery_items', galleryItems);
+                    await pushStoreToCloud('criyxen_gallery_items', galleryItems);
                 }));
-                galList.querySelectorAll('[data-views-gal]').forEach(btn => btn.addEventListener('click', () => {
+                galList.querySelectorAll('[data-views-gal]').forEach(btn => btn.addEventListener('click', async () => {
                     const i = parseInt(btn.getAttribute('data-views-gal'), 10);
                     const v = parseInt(prompt('Set view count for popularity ranking:', galleryItems[i].views || 0), 10);
                     if (!isNaN(v) && v >= 0) {
                         galleryItems[i].views = v;
-                        saveJSON('criyxen_gallery_items', galleryItems);
+                        await pushStoreToCloud('criyxen_gallery_items', galleryItems);
                         renderManager();
                     }
                 }));
-                galList.querySelectorAll('[data-del-gal]').forEach(btn => btn.addEventListener('click', () => {
+                galList.querySelectorAll('[data-del-gal]').forEach(btn => btn.addEventListener('click', async () => {
                     galleryItems.splice(parseInt(btn.getAttribute('data-del-gal'), 10), 1);
-                    saveJSON('criyxen_gallery_items', galleryItems);
+                    await pushStoreToCloud('criyxen_gallery_items', galleryItems);
                     renderManager();
                 }));
             }
@@ -2017,19 +2196,28 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                     supTbody.appendChild(tr);
                 });
-                supTbody.querySelectorAll('[data-edit-sup]').forEach(btn => btn.addEventListener('click', () => {
+                supTbody.querySelectorAll('[data-edit-sup]').forEach(btn => btn.addEventListener('click', async () => {
                     const i = parseInt(btn.getAttribute('data-edit-sup'), 10);
                     const cur = supportersData[i];
                     const n = prompt('Edit Supporter Name:', cur.name);
                     if (!n) return;
                     const a = parseInt(prompt('Edit Amount (PHP):', cur.amount), 10);
                     const m = prompt('Edit Note:', cur.message);
-                    supportersData[i] = { name: n.trim(), amount: !isNaN(a) ? a : cur.amount, message: m !== null ? m.trim() : cur.message };
+                    const updated = { name: n.trim(), amount: !isNaN(a) ? a : cur.amount, message: m !== null ? m.trim() : cur.message };
+                    if (sbClient && cur.id) {
+                        await sbClient.from('supporters').update(updated).eq('id', cur.id);
+                    }
+                    supportersData[i] = { ...cur, ...updated };
                     saveJSON('criyxen_supporters', supportersData);
                     renderManager();
                 }));
-                supTbody.querySelectorAll('[data-del-sup]').forEach(btn => btn.addEventListener('click', () => {
-                    supportersData.splice(parseInt(btn.getAttribute('data-del-sup'), 10), 1);
+                supTbody.querySelectorAll('[data-del-sup]').forEach(btn => btn.addEventListener('click', async () => {
+                    const i = parseInt(btn.getAttribute('data-del-sup'), 10);
+                    const target = supportersData[i];
+                    if (sbClient && target?.id) {
+                        await sbClient.from('supporters').delete().eq('id', target.id);
+                    }
+                    supportersData.splice(i, 1);
                     saveJSON('criyxen_supporters', supportersData);
                     renderManager();
                 }));
@@ -2056,7 +2244,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                     memTbody.appendChild(tr);
                 });
-                memTbody.querySelectorAll('[data-edit-mem]').forEach(btn => btn.addEventListener('click', () => {
+                memTbody.querySelectorAll('[data-edit-mem]').forEach(btn => btn.addEventListener('click', async () => {
                     const i = parseInt(btn.getAttribute('data-edit-mem'), 10);
                     const m = registeredMembers[i];
                     const u = prompt('Edit Username:', m.username);
@@ -2064,24 +2252,40 @@ document.addEventListener('DOMContentLoaded', () => {
                     const xp = parseInt(prompt('Edit XP Points:', m.xp || 0), 10);
                     registeredMembers[i].username = u.trim();
                     if (!isNaN(xp)) registeredMembers[i].xp = xp;
+                    if (sbClient && m.id) {
+                        await sbClient.from('members').update({ username: registeredMembers[i].username, xp: registeredMembers[i].xp }).eq('id', m.id);
+                    }
                     saveJSON('criyxen_members_db', registeredMembers);
                     renderManager();
                 }));
-                memTbody.querySelectorAll('[data-deact-mem]').forEach(btn => btn.addEventListener('click', () => {
+                memTbody.querySelectorAll('[data-deact-mem]').forEach(btn => btn.addEventListener('click', async () => {
                     const i = parseInt(btn.getAttribute('data-deact-mem'), 10);
-                    registeredMembers[i].status = (registeredMembers[i].status || 'active') === 'deactivated' ? 'active' : 'deactivated';
+                    const newStatus = (registeredMembers[i].status || 'active') === 'deactivated' ? 'active' : 'deactivated';
+                    registeredMembers[i].status = newStatus;
+                    if (sbClient && registeredMembers[i].id) {
+                        await sbClient.from('members').update({ status: newStatus }).eq('id', registeredMembers[i].id);
+                    }
                     saveJSON('criyxen_members_db', registeredMembers);
                     renderManager();
                 }));
-                memTbody.querySelectorAll('[data-ban-mem]').forEach(btn => btn.addEventListener('click', () => {
+                memTbody.querySelectorAll('[data-ban-mem]').forEach(btn => btn.addEventListener('click', async () => {
                     const i = parseInt(btn.getAttribute('data-ban-mem'), 10);
-                    registeredMembers[i].status = (registeredMembers[i].status || 'active') === 'banned' ? 'active' : 'banned';
+                    const newStatus = (registeredMembers[i].status || 'active') === 'banned' ? 'active' : 'banned';
+                    registeredMembers[i].status = newStatus;
+                    if (sbClient && registeredMembers[i].id) {
+                        await sbClient.from('members').update({ status: newStatus }).eq('id', registeredMembers[i].id);
+                    }
                     saveJSON('criyxen_members_db', registeredMembers);
                     renderManager();
                 }));
-                memTbody.querySelectorAll('[data-del-mem]').forEach(btn => btn.addEventListener('click', () => {
+                memTbody.querySelectorAll('[data-del-mem]').forEach(btn => btn.addEventListener('click', async () => {
                     if (confirm('Permanently remove this member account?')) {
-                        registeredMembers.splice(parseInt(btn.getAttribute('data-del-mem'), 10), 1);
+                        const i = parseInt(btn.getAttribute('data-del-mem'), 10);
+                        const target = registeredMembers[i];
+                        if (sbClient && target?.id) {
+                            await sbClient.from('members').delete().eq('id', target.id);
+                        }
+                        registeredMembers.splice(i, 1);
                         saveJSON('criyxen_members_db', registeredMembers);
                         renderManager();
                     }
@@ -2093,8 +2297,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         renderManager();
 
-        document.getElementById('clear-chat-btn')?.addEventListener('click', () => {
-            if (confirm('Delete all chat messages?')) {
+        document.getElementById('clear-chat-btn')?.addEventListener('click', async () => {
+            if (confirm('Delete all chat messages globally?')) {
+                if (sbClient) {
+                    await sbClient.from('chat_messages').delete().neq('id', 0);
+                }
                 chatHistory = [];
                 saveJSON('criyxen_chat_history', chatHistory);
                 renderManager();

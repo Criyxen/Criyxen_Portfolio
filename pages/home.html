@@ -54,7 +54,7 @@
                 <div class="avatar-frame">
                     <img src="../Profile pic/Me.JPG" alt="Michael D. Ebin Jr." class="profile-avatar protected-asset">
                 </div>
-                <button type="button" id="avatar-edit-trigger" class="avatar-edit-overlay avatar-edit-trigger" style="display:none;" title="Edit Profile Picture">
+                <button type="button" id="avatar-edit-trigger" class="avatar-edit-overlay avatar-edit-trigger admin-only" style="display:none;" title="Edit Profile Picture">
                     <i class="fas fa-camera"></i>
                 </button>
             </div>
@@ -77,12 +77,11 @@
                 <a href="https://youtube.com" target="_blank" rel="noopener" aria-label="YouTube"><i class="fab fa-youtube"></i></a>
             </div>
 
-            <!-- Support Button Restored Under Social Media -->
             <button type="button" id="open-donate-modal-btn" class="btn-neon btn-crimson" style="width:100%; margin-top:14px;">
                 <i class="fas fa-heart"></i> SUPPORT CRIYXEN
             </button>
 
-            <div id="admin-control-panel" style="display:none; margin-top:14px; padding-top:12px; border-top:1px solid var(--purple-border);">
+            <div id="admin-control-panel" class="admin-only" style="display:none; margin-top:14px; padding-top:12px; border-top:1px solid var(--purple-border);">
                 <button type="button" id="edit-content-btn" class="btn-neon btn-sm" style="width:100%;">Enable Live Editing</button>
             </div>
         </aside>
@@ -242,6 +241,7 @@
         © 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT
     </footer>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="../script.js"></script>
 </body>
 </html>

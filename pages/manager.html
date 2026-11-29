@@ -19,8 +19,8 @@
             <div class="pill-control">
                 <button id="play-pause-btn" aria-label="Play or Pause"><i class="fas fa-play"></i></button>
                 <button id="skip-btn" aria-label="Skip"><i class="fas fa-forward"></i></button>
-                <span id="track-name" style="max-width:115px; overflow:hidden; text-overflow:ellipsis;">Still Here - Lofi Mix</span>
-                <audio id="bg-audio" loop></audio>
+                <span id="track-name" style="max-width:115px; overflow:hidden; text-overflow:ellipsis;">instrumental-drift-phonk-145-bpm-dark</span>
+                <audio id="bg-audio" preload="metadata"></audio>
             </div>
             <div class="pill-control device-clock-pill"><span id="device-live-clock">--:--:--</span></div>
             <button id="mobile-nav-toggle" class="mobile-nav-toggle" aria-label="Menu">☰</button>
@@ -134,7 +134,6 @@
         <div class="card">
             <h2>Streaming Schedule Calendar</h2>
             <div class="sched-calendar-layout">
-                <!-- Left: Clickable Monthly Calendar -->
                 <div class="sched-calendar-widget">
                     <div class="sched-cal-header">
                         <button type="button" id="cal-prev-month" class="btn-neon btn-sm" aria-label="Previous Month">&#10094;</button>
@@ -151,7 +150,6 @@
                     </div>
                 </div>
 
-                <!-- Right: Time & Topic Input for Selected Calendar Date -->
                 <div class="sched-form-panel">
                     <form id="mgr-add-sched-form">
                         <div class="form-group">
@@ -326,6 +324,7 @@
     </main>
 
     <footer data-cfg="footerText">© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT</footer>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="../script.js"></script>
 </body>
 </html>

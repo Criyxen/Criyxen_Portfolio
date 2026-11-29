@@ -19,8 +19,8 @@
             <div class="pill-control">
                 <button id="play-pause-btn" aria-label="Play or Pause"><i class="fas fa-play"></i></button>
                 <button id="skip-btn" aria-label="Skip"><i class="fas fa-forward"></i></button>
-                <span id="track-name" style="max-width:115px; overflow:hidden; text-overflow:ellipsis;">Still Here - Lofi Mix</span>
-                <audio id="bg-audio" loop></audio>
+                <span id="track-name" style="max-width:115px; overflow:hidden; text-overflow:ellipsis;">instrumental-drift-phonk-145-bpm-dark</span>
+                <audio id="bg-audio" preload="metadata"></audio>
             </div>
             <div class="pill-control device-clock-pill"><span id="device-live-clock">--:--:--</span></div>
             <button id="mobile-nav-toggle" class="mobile-nav-toggle" aria-label="Menu">☰</button>
@@ -40,7 +40,7 @@
     </header>
 
     <main class="single-page-container">
-        <div id="admin-control-panel" class="card card-accent-red" style="display: none;">
+        <div id="admin-control-panel" class="card card-accent-red admin-only" style="display: none;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                 <span style="font-family:'Orbitron'; font-size:0.74rem; color:var(--red-bright);">ADMIN CONTROLS</span>
                 <div style="display:flex; gap:8px;">
@@ -63,6 +63,7 @@
     </main>
 
     <footer data-cfg="footerText">© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT</footer>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="../script.js"></script>
 </body>
 </html>

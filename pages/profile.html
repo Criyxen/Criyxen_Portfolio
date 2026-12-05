@@ -3,29 +3,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Profile | Criyxen</title>
-    <link rel="icon" type="image/png" href="../02_character_and_cat_pack/6.png">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <title>Criyxen • Profile</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <script>if (window.self !== window.top) document.documentElement.classList.add('in-iframe');</script>
     <link rel="stylesheet" href="../style.css">
-    <script>
-        if (!localStorage.getItem('user_role')) window.location.replace('../index.html');
-    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
+
     <header>
-        <div class="brand"><h1><a href="home.html" data-cfg="brandTitle">Criyxen</a></h1></div>
+        <div class="brand">
+            <h1 data-cfg="brandTitle">Criyxen</h1>
+        </div>
+
+        <button id="mobile-nav-toggle" class="mobile-nav-toggle" aria-label="Toggle Navigation">
+            <i class="fas fa-bars"></i>
+        </button>
+
         <div class="header-center-tools">
             <div class="pill-control">
-                <button id="play-pause-btn" aria-label="Play or Pause"><i class="fas fa-play"></i></button>
-                <button id="skip-btn" aria-label="Skip"><i class="fas fa-forward"></i></button>
-                <span id="track-name" style="max-width:115px; overflow:hidden; text-overflow:ellipsis;">instrumental-drift-phonk-145-bpm-dark</span>
-                <audio id="bg-audio" preload="metadata"></audio>
+                <i class="fas fa-music"></i>
+                <span id="track-name" style="max-width: 150px;">Loading Track...</span>
+                <button id="play-pause-btn" aria-label="Play or Pause Music"><i class="fas fa-play"></i></button>
+                <button id="skip-btn" aria-label="Next Track"><i class="fas fa-forward"></i></button>
+                <audio id="bg-audio" preload="auto"></audio>
             </div>
-            <div class="pill-control device-clock-pill"><span id="device-live-clock">--:--:--</span></div>
-            <button id="mobile-nav-toggle" class="mobile-nav-toggle" aria-label="Menu">☰</button>
+            <div id="device-live-clock" class="pill-control device-clock-pill" title="Device Local Time">
+                --:--:--
+            </div>
         </div>
+
         <nav>
             <ul>
                 <li><a href="home.html">Home</a></li>
@@ -34,81 +44,143 @@
                 <li><a href="gallery.html">Gallery</a></li>
                 <li><a href="projects.html">Projects</a></li>
                 <li><a href="contact.html">Contact</a></li>
-                <li><a href="manager.html" class="admin-only nav-manager-link" style="display: none;">Manager</a></li>
-                <li><a href="../index.html" class="nav-auth-btn" id="auth-btn">Switch Role</a></li>
+                <li class="admin-only" style="display: none;"><a href="manager.html" class="nav-manager-link">Manager</a></li>
+                <li><a href="#" id="auth-btn" class="nav-auth-btn">Logout</a></li>
             </ul>
         </nav>
     </header>
 
     <main class="single-page-container">
-        <div class="card">
-            <h2>Creator Profile</h2>
+        <!-- Creator Profile Card -->
+        <section class="card">
+            <h2>
+                <span><i class="fas fa-id-card" style="color: var(--red-bright); margin-right: 6px;"></i> CREATOR PROFILE</span>
+                <button id="edit-content-btn" class="btn-neon btn-sm admin-only" style="display: none;">Enable Live Editing</button>
+            </h2>
+
             <div class="profile-split-grid">
-                <div>
-                    <div class="avatar-wrapper">
-                        <div class="avatar-frame">
-                            <img src="../02_character_and_cat_pack/6.png" alt="Criyxen Avatar" class="profile-avatar character-avatar protected-asset">
-                        </div>
-                        <button type="button" class="avatar-edit-overlay avatar-edit-trigger admin-only" style="display: none;" title="Edit Character Profile Picture">
-                            <i class="fas fa-camera"></i>
-                        </button>
+                <div class="avatar-wrapper" style="margin-bottom: 0;">
+                    <div class="avatar-frame">
+                        <img src="../02_character_and_cat_pack/6.png" alt="Michael D. Ebin Jr." class="profile-avatar protected-asset">
                     </div>
-                    <div class="social-icons" style="justify-content:center;">
-                        <a href="https://www.facebook.com/Cryxien2" target="_blank" rel="noopener" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
-                        <a href="https://www.instagram.com/criyxen" target="_blank" rel="noopener" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
-                        <a href="https://www.tiktok.com/@criyxen" target="_blank" rel="noopener" aria-label="TikTok"><i class="fab fa-tiktok"></i></a>
+                    <button type="button" class="avatar-edit-overlay admin-only edit-avatar-btn" style="display: none;" title="Change Profile Picture">
+                        <i class="fas fa-camera"></i>
+                    </button>
+                    <div style="text-align: center; margin-top: 10px;">
+                        <span id="online-status-badge" class="status-badge" data-cfg="statusText" style="margin: 0;">Working on animation...</span>
+                    </div>
+                    <div class="social-icons" style="justify-content: center;">
+                        <a href="https://www.facebook.com" target="_blank" rel="noopener" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
+                        <a href="https://www.instagram.com" target="_blank" rel="noopener" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+                        <a href="https://www.tiktok.com" target="_blank" rel="noopener" aria-label="TikTok"><i class="fab fa-tiktok"></i></a>
+                        <a href="https://discord.com" target="_blank" rel="noopener" aria-label="Discord"><i class="fab fa-discord"></i></a>
                     </div>
                 </div>
 
                 <div>
-                    <h3 style="font-family:'Orbitron'; color:#fff; font-size:1.3rem;" data-cfg="creatorName">Michael D. Ebin Jr.</h3>
-                    <p style="color:var(--red-bright); font-size:0.84rem; margin-bottom:12px;" data-cfg="courseSubtitle">BSEMC-DAT • 1st Year</p>
-                    <p class="editable-field" style="font-size:0.88rem; color:var(--text-main); margin-bottom:16px;">
-                        1st Year Bachelor of Science in Entertainment and Multimedia Computing – Digital Animation Technology (BSEMC-DAT) student at Bukidnon State University. Passionate about frame-by-frame animation, character design, and interactive digital experiences.
+                    <h3 class="editable-field" data-cfg="creatorName" style="font-family: 'Orbitron', sans-serif; color: #fff; font-size: 1.2rem; margin-bottom: 4px;">
+                        Michael D. Ebin Jr.
+                    </h3>
+                    <p class="editable-field" data-cfg="courseSubtitle" style="font-size: 0.8rem; color: var(--purple-bright); font-weight: 600; margin-bottom: 12px;">
+                        BSEMC-DAT • 1st Year • Bukidnon State University
+                    </p>
+                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-main); margin-bottom: 12px; line-height: 1.7;">
+                        Hi! I'm Michael D. Ebin Jr., an aspiring 2D/3D animator, digital illustrator, and multimedia creator pursuing Bachelor of Science in Entertainment and Multimedia Computing – Digital Animation Technology (BSEMC-DAT) at Bukidnon State University.
+                    </p>
+                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.7;">
+                        Through Criyxen, I share my frame-by-frame animation experiments, character concepts, interactive web projects, and live creative streams.
                     </p>
 
-                    <h4 style="font-family:'Orbitron'; font-size:0.78rem; color:var(--purple-bright); margin-top:14px;">FAVORITE GAMES</h4>
-                    <div class="interest-tags" id="profile-games-list"></div>
+                    <div style="margin-bottom: 14px;">
+                        <span style="font-family: 'Orbitron', sans-serif; font-size: 0.72rem; color: var(--purple-bright); letter-spacing: 0.6px;">GAMES I PLAY</span>
+                        <div id="profile-games-list" class="interest-tags"></div>
+                    </div>
 
-                    <h4 style="font-family:'Orbitron'; font-size:0.78rem; color:var(--purple-bright); margin-top:18px;">CREATIVE HOBBIES & SKILLS</h4>
-                    <div class="interest-tags" id="profile-hobbies-list"></div>
+                    <div>
+                        <span style="font-family: 'Orbitron', sans-serif; font-size: 0.72rem; color: var(--red-bright); letter-spacing: 0.6px;">CREATIVE HOBBIES &amp; SKILLS</span>
+                        <div id="profile-hobbies-list" class="interest-tags"></div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </section>
+
+        <!-- Co-Coordinator Card -->
+        <section class="card card-accent-red">
+            <h2>
+                <span><i class="fas fa-user-astronaut" style="color: var(--red-bright); margin-right: 6px;"></i> CO-COORDINATOR</span>
+                <span class="proj-badge">BSEMC • BUKSU</span>
+            </h2>
+
+            <div class="profile-split-grid">
+                <div class="avatar-wrapper" style="margin-bottom: 0;">
+                    <div class="avatar-frame">
+                        <img src="../02_character_and_cat_pack/6.png" alt="Arianne C. Laconde" class="protected-asset" id="co-coord-avatar">
+                    </div>
+                    <div style="text-align: center; margin-top: 10px;">
+                        <span class="status-badge" style="margin: 0;">Co-Coordinator</span>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="editable-field" style="font-family: 'Orbitron', sans-serif; color: #fff; font-size: 1.15rem; margin-bottom: 4px;">
+                        Arianne C. Laconde
+                    </h3>
+                    <p class="editable-field" style="font-size: 0.78rem; color: var(--purple-bright); font-weight: 600; margin-bottom: 12px;">
+                        Bachelor of Science in Entertainment and Multimedia Computing (BSEMC) • Bukidnon State University
+                    </p>
+
+                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-main); margin-bottom: 12px; line-height: 1.7;">
+                        Hi! I'm Arianne C. Laconde. I am a student at Bukidnon State University, taking Bachelor of Science in Entertainment and Multimedia Computing (BSEMC).
+                    </p>
+                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px; line-height: 1.7;">
+                        I enjoy expressing my creativity through traditional art, animation, and digital design. I also love exploring new things and learning technical skills that can help me improve as a future multimedia artist.
+                    </p>
+
+                    <div class="interest-tags">
+                        <span class="interest-pill"><i class="fas fa-paint-brush"></i> Traditional Art</span>
+                        <span class="interest-pill"><i class="fas fa-film"></i> Animation</span>
+                        <span class="interest-pill"><i class="fas fa-bezier-curve"></i> Digital Design</span>
+                        <span class="interest-pill"><i class="fas fa-laptop-code"></i> Technical Multimedia</span>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
 
-    <!-- Character Avatar Cropper Modal -->
+    <!-- Admin Avatar Cropper Modal -->
     <div id="avatar-modal" class="modal-backdrop">
         <div class="modal-card">
-            <h3 style="font-family:'Orbitron'; color:var(--red-bright);">Edit Profile Picture</h3>
+            <h2 style="justify-content: center;">Adjust Profile Avatar</h2>
             <div class="crop-preview-circle">
                 <img id="crop-preview-img" src="../02_character_and_cat_pack/6.png" alt="Preview">
             </div>
             <div class="form-group">
-                <label>Upload New Image</label>
+                <label for="avatar-file-input">Upload New Image</label>
                 <input type="file" id="avatar-file-input" accept="image/*">
             </div>
             <div class="slider-row">
-                <label>Zoom</label>
-                <input type="range" id="zoom-slider" min="1" max="2.5" step="0.05" value="1">
+                <label for="zoom-slider">Zoom</label>
+                <input type="range" id="zoom-slider" min="0.8" max="2.5" step="0.05" value="1">
             </div>
             <div class="slider-row">
-                <label>Horizontal Position</label>
-                <input type="range" id="pos-x-slider" min="-60" max="60" step="1" value="0">
+                <label for="pos-x-slider">Horizontal Position</label>
+                <input type="range" id="pos-x-slider" min="-80" max="80" step="1" value="0">
             </div>
             <div class="slider-row">
-                <label>Vertical Position</label>
-                <input type="range" id="pos-y-slider" min="-60" max="60" step="1" value="0">
+                <label for="pos-y-slider">Vertical Position</label>
+                <input type="range" id="pos-y-slider" min="-80" max="80" step="1" value="0">
             </div>
-            <div style="display:flex; gap:8px; margin-top:12px;">
-                <button type="button" id="save-avatar-btn" class="btn-neon btn-crimson" style="flex:1;">Save</button>
-                <button type="button" id="close-avatar-modal" class="btn-neon" style="flex:1;">Cancel</button>
+            <div style="display: flex; gap: 8px; justify-content: center; margin-top: 12px;">
+                <button type="button" id="save-avatar-btn" class="btn-neon btn-crimson">Save Avatar</button>
+                <button type="button" id="close-avatar-modal" class="btn-neon">Cancel</button>
             </div>
         </div>
     </div>
 
-    <footer data-cfg="footerText">© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT</footer>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <footer>
+        <span data-cfg="footerText">© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT</span>
+    </footer>
+
     <script src="../script.js"></script>
 </body>
 </html>

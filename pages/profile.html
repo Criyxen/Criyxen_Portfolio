@@ -61,13 +61,13 @@
             <div class="profile-split-grid">
                 <div class="avatar-wrapper" style="margin-bottom: 0;">
                     <div class="avatar-frame">
-                        <img src="../02_character_and_cat_pack/6.png" alt="Michael D. Ebin Jr." class="profile-avatar protected-asset">
+                        <img src="../02_character_and_cat_pack/6.png" alt="Michael D. Ebin Jr." class="profile-avatar protected-asset" data-avatar-slot="profile">
                     </div>
-                    <button type="button" class="avatar-edit-overlay admin-only edit-avatar-btn" style="display: none;" title="Change Profile Picture">
+                    <button type="button" class="avatar-edit-overlay admin-only edit-avatar-btn" data-avatar-slot="profile" style="display: none;" title="Change Creator Photo">
                         <i class="fas fa-camera"></i>
                     </button>
                     <div style="text-align: center; margin-top: 10px;">
-                        <span id="online-status-badge" class="status-badge" data-cfg="statusText" style="margin: 0;">Working on animation...</span>
+                        <span id="online-status-badge" class="status-badge editable-field" data-cfg="statusText" style="margin: 0;">Working on animation...</span>
                     </div>
                     <div class="social-icons" style="justify-content: center;">
                         <a href="https://www.facebook.com" target="_blank" rel="noopener" aria-label="Facebook"><i class="fab fa-facebook"></i></a>
@@ -84,10 +84,10 @@
                     <p class="editable-field" data-cfg="courseSubtitle" style="font-size: 0.8rem; color: var(--purple-bright); font-weight: 600; margin-bottom: 12px;">
                         BSEMC-DAT • 1st Year • Bukidnon State University
                     </p>
-                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-main); margin-bottom: 12px; line-height: 1.7;">
+                    <p class="editable-field" data-cfg="creatorBio1" style="font-size: 0.88rem; color: var(--text-main); margin-bottom: 12px; line-height: 1.7;">
                         Hi! I'm Michael D. Ebin Jr., an aspiring 2D/3D animator, digital illustrator, and multimedia creator pursuing Bachelor of Science in Entertainment and Multimedia Computing – Digital Animation Technology (BSEMC-DAT) at Bukidnon State University.
                     </p>
-                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.7;">
+                    <p class="editable-field" data-cfg="creatorBio2" style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 16px; line-height: 1.7;">
                         Through Criyxen, I share my frame-by-frame animation experiments, character concepts, interactive web projects, and live creative streams.
                     </p>
 
@@ -108,49 +108,52 @@
         <section class="card card-accent-red">
             <h2>
                 <span><i class="fas fa-user-astronaut" style="color: var(--red-bright); margin-right: 6px;"></i> CO-COORDINATOR</span>
-                <span class="proj-badge">BSEMC • BUKSU</span>
+                <span class="proj-badge editable-field" data-cfg="coCoordBadge">BSEMC • BUKSU</span>
             </h2>
 
             <div class="profile-split-grid">
                 <div class="avatar-wrapper" style="margin-bottom: 0;">
                     <div class="avatar-frame">
-                        <img src="../02_character_and_cat_pack/6.png" alt="Arianne C. Laconde" class="protected-asset" id="co-coord-avatar">
+                        <img src="../02_character_and_cat_pack/6.png" alt="Arianne C. Laconde" class="profile-avatar protected-asset" id="co-coord-avatar" data-avatar-slot="cocoord">
                     </div>
+                    <button type="button" class="avatar-edit-overlay admin-only edit-avatar-btn" data-avatar-slot="cocoord" style="display: none;" title="Change Co-Coordinator Photo">
+                        <i class="fas fa-camera"></i>
+                    </button>
                     <div style="text-align: center; margin-top: 10px;">
-                        <span class="status-badge" style="margin: 0;">Co-Coordinator</span>
+                        <span class="status-badge editable-field" data-cfg="coCoordRoleBadge" style="margin: 0;">Co-Coordinator</span>
                     </div>
                 </div>
 
                 <div>
-                    <h3 class="editable-field" style="font-family: 'Orbitron', sans-serif; color: #fff; font-size: 1.15rem; margin-bottom: 4px;">
+                    <h3 class="editable-field" data-cfg="coCoordName" style="font-family: 'Orbitron', sans-serif; color: #fff; font-size: 1.15rem; margin-bottom: 4px;">
                         Arianne C. Laconde
                     </h3>
-                    <p class="editable-field" style="font-size: 0.78rem; color: var(--purple-bright); font-weight: 600; margin-bottom: 12px;">
+                    <p class="editable-field" data-cfg="coCoordCourse" style="font-size: 0.78rem; color: var(--purple-bright); font-weight: 600; margin-bottom: 12px;">
                         Bachelor of Science in Entertainment and Multimedia Computing (BSEMC) • Bukidnon State University
                     </p>
 
-                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-main); margin-bottom: 12px; line-height: 1.7;">
+                    <p class="editable-field" data-cfg="coCoordBio1" style="font-size: 0.88rem; color: var(--text-main); margin-bottom: 12px; line-height: 1.7;">
                         Hi! I'm Arianne C. Laconde. I am a student at Bukidnon State University, taking Bachelor of Science in Entertainment and Multimedia Computing (BSEMC).
                     </p>
-                    <p class="editable-field" style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px; line-height: 1.7;">
+                    <p class="editable-field" data-cfg="coCoordBio2" style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px; line-height: 1.7;">
                         I enjoy expressing my creativity through traditional art, animation, and digital design. I also love exploring new things and learning technical skills that can help me improve as a future multimedia artist.
                     </p>
 
-                    <div class="interest-tags">
-                        <span class="interest-pill"><i class="fas fa-paint-brush"></i> Traditional Art</span>
-                        <span class="interest-pill"><i class="fas fa-film"></i> Animation</span>
-                        <span class="interest-pill"><i class="fas fa-bezier-curve"></i> Digital Design</span>
-                        <span class="interest-pill"><i class="fas fa-laptop-code"></i> Technical Multimedia</span>
+                    <div id="cocoord-skills-list" class="interest-tags">
+                        <span class="interest-pill editable-field" data-cfg="coCoordSkill1"><i class="fas fa-paint-brush"></i> Traditional Art</span>
+                        <span class="interest-pill editable-field" data-cfg="coCoordSkill2"><i class="fas fa-film"></i> Animation</span>
+                        <span class="interest-pill editable-field" data-cfg="coCoordSkill3"><i class="fas fa-bezier-curve"></i> Digital Design</span>
+                        <span class="interest-pill editable-field" data-cfg="coCoordSkill4"><i class="fas fa-laptop-code"></i> Technical Multimedia</span>
                     </div>
                 </div>
             </div>
         </section>
     </main>
 
-    <!-- Admin Avatar Cropper Modal -->
+    <!-- Universal Admin Avatar Cropper Modal -->
     <div id="avatar-modal" class="modal-backdrop">
         <div class="modal-card">
-            <h2 style="justify-content: center;">Adjust Profile Avatar</h2>
+            <h2 id="avatar-modal-title" style="justify-content: center;">Adjust Profile Avatar</h2>
             <div class="crop-preview-circle">
                 <img id="crop-preview-img" src="../02_character_and_cat_pack/6.png" alt="Preview">
             </div>
@@ -171,7 +174,8 @@
                 <input type="range" id="pos-y-slider" min="-80" max="80" step="1" value="0">
             </div>
             <div style="display: flex; gap: 8px; justify-content: center; margin-top: 12px;">
-                <button type="button" id="save-avatar-btn" class="btn-neon btn-crimson">Save Avatar</button>
+                <button type="button" id="save-avatar-btn" class="btn-neon btn-crimson">Save Photo</button>
+                <button type="button" id="reset-avatar-btn" class="btn-neon">Reset</button>
                 <button type="button" id="close-avatar-modal" class="btn-neon">Cancel</button>
             </div>
         </div>

@@ -48,7 +48,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const homeAvatarPath = inPagesFolder ? '../Profile pic/Me.JPG' : 'Profile pic/Me.JPG';
     const profileAvatarPath = inPagesFolder ? '../02_character_and_cat_pack/6.png' : '02_character_and_cat_pack/6.png';
     const avatarScope = currentPage === 'profile.html' ? 'profile' : 'home';
-    const defaultPageAvatar = avatarScope === 'profile' ? profileAvatarPath : homeAvatarPath;
 
     // ------------------------------------------------------------------
     // 1. ROUTE GUARD & DATA STORE INITIALIZATION
@@ -75,7 +74,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             contactEmail: 'michaelebin20@gmail.com',
             calendlyUrl: 'https://calendly.com/2090034-student/30min',
             footerText: '© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT',
-            adminOnline: 'true'
+            adminOnline: 'true',
+            creatorBio1: "Hi! I'm Michael D. Ebin Jr., an aspiring 2D/3D animator, digital illustrator, and multimedia creator pursuing Bachelor of Science in Entertainment and Multimedia Computing – Digital Animation Technology (BSEMC-DAT) at Bukidnon State University.",
+            creatorBio2: 'Through Criyxen, I share my frame-by-frame animation experiments, character concepts, interactive web projects, and live creative streams.',
+            coCoordBadge: 'BSEMC • BUKSU',
+            coCoordRoleBadge: 'Co-Coordinator',
+            coCoordName: 'Arianne C. Laconde',
+            coCoordCourse: 'Bachelor of Science in Entertainment and Multimedia Computing (BSEMC) • Bukidnon State University',
+            coCoordBio1: "Hi! I'm Arianne C. Laconde. I am a student at Bukidnon State University, taking Bachelor of Science in Entertainment and Multimedia Computing (BSEMC).",
+            coCoordBio2: 'I enjoy expressing my creativity through traditional art, animation, and digital design. I also love exploring new things and learning technical skills that can help me improve as a future multimedia artist.',
+            coCoordSkill1: '<i class="fas fa-paint-brush"></i> Traditional Art',
+            coCoordSkill2: '<i class="fas fa-film"></i> Animation',
+            coCoordSkill3: '<i class="fas fa-bezier-curve"></i> Digital Design',
+            coCoordSkill4: '<i class="fas fa-laptop-code"></i> Technical Multimedia'
         },
         checklist: [
             { label: 'Principles of Animation', done: true },
@@ -194,6 +205,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let activeMember = loadJSON('criyxen_active_member', null);
     let customProjects = loadJSON('criyxen_custom_projects', []);
     let galleryItems = loadJSON('criyxen_gallery_items', DEFAULTS.galleryDefaults);
+    let savedAvatarsCloud = loadJSON('criyxen_avatars_store', {});
     let chatHistory = loadJSON('criyxen_chat_history', [
         { sender: 'Criyxen', role: 'admin', level: null, provider: 'CREATOR', is_donor: false, text: 'Welcome to Criyxen! Top 3 Donors & Top 3 Highest Level members earn special badges.', date: new Date().toISOString().slice(0, 10), time: '12:00 AM' }
     ]);
@@ -220,6 +232,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (row.key === 'criyxen_hobbies') hobbiesList = row.value;
                     if (row.key === 'criyxen_custom_projects') customProjects = row.value;
                     if (row.key === 'criyxen_gallery_items') galleryItems = row.value;
+                    if (row.key === 'criyxen_avatars_store') savedAvatarsCloud = row.value || {};
                 });
             }
 
@@ -262,7 +275,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     function applySiteConfigToDOM() {
         document.querySelectorAll('[data-cfg]').forEach(el => {
             const key = el.getAttribute('data-cfg');
-            if (siteConfig[key] !== undefined) el.textContent = siteConfig[key];
+            if (siteConfig[key] !== undefined) {
+                el.innerHTML = siteConfig[key];
+            }
         });
         const calendlyLink = document.getElementById('calendly-booking-link');
         if (calendlyLink && siteConfig.calendlyUrl) {
@@ -461,7 +476,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // ------------------------------------------------------------------
-    // 4. VISITOR LOG COUNTER (SUPABASE), LIVE CLOCK, AVATAR & ADMIN CONTROLS
+    // 4. VISITOR LOG COUNTER (SUPABASE), LIVE CLOCK, MULTI-SLOT AVATARS & ADMIN CONTROLS
     // ------------------------------------------------------------------
     const counterElement = document.getElementById('counter');
 
@@ -559,15 +574,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         setInterval(updateLiveClock, 1000);
     }
 
-    // Avatar & Admin Access Controls Initialization
+    // Multi-Slot Avatar & Admin Access Controls Initialization
     const avatarEditTriggers = document.querySelectorAll('.edit-avatar-btn, #edit-avatar-trigger, .avatar-edit-trigger, [data-edit-avatar]');
-    const savedAvatarSrc = localStorage.getItem(`criyxen_avatar_src_${avatarScope}`);
-    const savedTransform = loadJSON(`criyxen_avatar_transform_${avatarScope}`, { zoom: 1, x: 0, y: 0 });
 
-    document.querySelectorAll('.profile-avatar').forEach(img => {
-        img.src = savedAvatarSrc || defaultPageAvatar;
-        img.style.transform = `scale(${savedTransform.zoom}) translate(${savedTransform.x}px, ${savedTransform.y}px)`;
-    });
+    const getSlotDefaultSrc = (slot) => {
+        if (slot === 'home') return homeAvatarPath;
+        return profileAvatarPath;
+    };
+
+    function applyAllAvatarsToDOM() {
+        document.querySelectorAll('.profile-avatar').forEach(img => {
+            const slot = img.getAttribute('data-avatar-slot') || avatarScope;
+            const cloudEntry = savedAvatarsCloud[slot];
+            const legacySrc = localStorage.getItem(`criyxen_avatar_src_${slot}`);
+            const legacyTransform = loadJSON(`criyxen_avatar_transform_${slot}`, { zoom: 1, x: 0, y: 0 });
+
+            const src = (cloudEntry && cloudEntry.src) || legacySrc || getSlotDefaultSrc(slot);
+            const t = (cloudEntry && cloudEntry.transform) || legacyTransform;
+
+            img.src = src;
+            img.style.transform = `scale(${t.zoom}) translate(${t.x}px, ${t.y}px)`;
+        });
+    }
+    applyAllAvatarsToDOM();
 
     if (userRole === 'admin') {
         document.querySelectorAll('.admin-only').forEach(el => {
@@ -1005,36 +1034,81 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // ------------------------------------------------------------------
-    // 7. PER-PAGE AVATAR CROPPER, INLINE EDITING & PERSISTENT MUSIC PLAYER
+    // 7. MULTI-SLOT AVATAR CROPPER, LIVE INLINE EDITING & PERSISTENT SHELL
     // ------------------------------------------------------------------
     const avatarModal = document.getElementById('avatar-modal');
     if (avatarEditTriggers.length > 0 && avatarModal && userRole === 'admin') {
+        const modalTitleEl = document.getElementById('avatar-modal-title');
         const cropPreviewImg = document.getElementById('crop-preview-img');
+        const avatarFileInput = document.getElementById('avatar-file-input');
         const zoomSlider = document.getElementById('zoom-slider');
         const posXSlider = document.getElementById('pos-x-slider');
         const posYSlider = document.getElementById('pos-y-slider');
-        let tempAvatarDataUrl = savedAvatarSrc || defaultPageAvatar;
+
+        let activeTargetSlot = avatarScope;
+        let tempAvatarDataUrl = getSlotDefaultSrc(activeTargetSlot);
+
+        const compressAvatarImage = (file) => new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 650;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', 0.85));
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
 
         avatarEditTriggers.forEach(trigger => {
             trigger.addEventListener('click', () => {
-                cropPreviewImg.src = savedAvatarSrc || defaultPageAvatar;
-                zoomSlider.value = savedTransform.zoom;
-                posXSlider.value = savedTransform.x;
-                posYSlider.value = savedTransform.y;
-                cropPreviewImg.style.transform = `scale(${savedTransform.zoom}) translate(${savedTransform.x}px, ${savedTransform.y}px)`;
+                activeTargetSlot = trigger.getAttribute('data-avatar-slot') || avatarScope;
+                if (modalTitleEl) {
+                    modalTitleEl.textContent = activeTargetSlot === 'cocoord'
+                        ? 'Adjust Co-Coordinator Photo'
+                        : 'Adjust Profile Photo';
+                }
+                if (avatarFileInput) avatarFileInput.value = '';
+
+                const existing = savedAvatarsCloud[activeTargetSlot];
+                const currentSrc = (existing && existing.src)
+                    || localStorage.getItem(`criyxen_avatar_src_${activeTargetSlot}`)
+                    || getSlotDefaultSrc(activeTargetSlot);
+                const currentT = (existing && existing.transform)
+                    || loadJSON(`criyxen_avatar_transform_${activeTargetSlot}`, { zoom: 1, x: 0, y: 0 });
+
+                tempAvatarDataUrl = currentSrc;
+                cropPreviewImg.src = currentSrc;
+                zoomSlider.value = currentT.zoom;
+                posXSlider.value = currentT.x;
+                posYSlider.value = currentT.y;
+                cropPreviewImg.style.transform = `scale(${currentT.zoom}) translate(${currentT.x}px, ${currentT.y}px)`;
                 avatarModal.style.display = 'flex';
             });
         });
 
-        document.getElementById('avatar-file-input')?.addEventListener('change', (e) => {
+        avatarFileInput?.addEventListener('change', async (e) => {
             const file = e.target.files[0];
             if (file) {
-                const reader = new FileReader();
-                reader.onload = (ev) => {
-                    tempAvatarDataUrl = ev.target.result;
-                    cropPreviewImg.src = tempAvatarDataUrl;
-                };
-                reader.readAsDataURL(file);
+                tempAvatarDataUrl = await compressAvatarImage(file);
+                cropPreviewImg.src = tempAvatarDataUrl;
             }
         });
 
@@ -1043,24 +1117,46 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
         [zoomSlider, posXSlider, posYSlider].forEach(s => s?.addEventListener('input', updatePreview));
 
-        document.getElementById('save-avatar-btn')?.addEventListener('click', () => {
-            const t = { zoom: parseFloat(zoomSlider.value), x: parseInt(posXSlider.value, 10), y: parseInt(posYSlider.value, 10) };
-            localStorage.setItem(`criyxen_avatar_src_${avatarScope}`, tempAvatarDataUrl);
-            saveJSON(`criyxen_avatar_transform_${avatarScope}`, t);
-            document.querySelectorAll('.profile-avatar').forEach(img => {
-                img.src = tempAvatarDataUrl;
-                img.style.transform = `scale(${t.zoom}) translate(${t.x}px, ${t.y}px)`;
-            });
+        document.getElementById('save-avatar-btn')?.addEventListener('click', async () => {
+            const t = {
+                zoom: parseFloat(zoomSlider.value),
+                x: parseInt(posXSlider.value, 10),
+                y: parseInt(posYSlider.value, 10)
+            };
+            localStorage.setItem(`criyxen_avatar_src_${activeTargetSlot}`, tempAvatarDataUrl);
+            saveJSON(`criyxen_avatar_transform_${activeTargetSlot}`, t);
+
+            savedAvatarsCloud[activeTargetSlot] = { src: tempAvatarDataUrl, transform: t };
+            await pushStoreToCloud('criyxen_avatars_store', savedAvatarsCloud);
+
+            applyAllAvatarsToDOM();
             avatarModal.style.display = 'none';
         });
 
-        document.getElementById('close-avatar-modal')?.addEventListener('click', () => avatarModal.style.display = 'none');
+        document.getElementById('reset-avatar-btn')?.addEventListener('click', async () => {
+            localStorage.removeItem(`criyxen_avatar_src_${activeTargetSlot}`);
+            localStorage.removeItem(`criyxen_avatar_transform_${activeTargetSlot}`);
+            delete savedAvatarsCloud[activeTargetSlot];
+            await pushStoreToCloud('criyxen_avatars_store', savedAvatarsCloud);
+            applyAllAvatarsToDOM();
+            avatarModal.style.display = 'none';
+        });
+
+        document.getElementById('close-avatar-modal')?.addEventListener('click', () => {
+            avatarModal.style.display = 'none';
+        });
     }
 
+    // Global Live Inline Editing (Syncs to LocalStorage + Supabase Cloud)
     const editableFields = document.querySelectorAll('.editable-field');
     editableFields.forEach((field, idx) => {
-        const savedText = localStorage.getItem(`criyxen_edit_${currentPage}_${idx}`);
-        if (savedText) field.innerHTML = savedText;
+        const cfgKey = field.getAttribute('data-cfg');
+        if (cfgKey && siteConfig[cfgKey] !== undefined) {
+            field.innerHTML = siteConfig[cfgKey];
+        } else {
+            const savedText = localStorage.getItem(`criyxen_edit_${currentPage}_${idx}`);
+            if (savedText) field.innerHTML = savedText;
+        }
     });
 
     const editToggleBtn = document.getElementById('edit-content-btn');
@@ -1072,17 +1168,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 field.setAttribute('contenteditable', isEditing);
                 field.classList.toggle('editable-active', isEditing);
                 if (!isEditing) {
-                    localStorage.setItem(`criyxen_edit_${currentPage}_${idx}`, field.innerHTML);
                     const cfgKey = field.getAttribute('data-cfg');
                     if (cfgKey) {
-                        siteConfig[cfgKey] = field.textContent.trim();
+                        siteConfig[cfgKey] = field.innerHTML.trim();
+                    } else {
+                        localStorage.setItem(`criyxen_edit_${currentPage}_${idx}`, field.innerHTML);
                     }
                 }
             });
             if (!isEditing) {
                 await pushStoreToCloud('criyxen_site_config', siteConfig);
+                applySiteConfigToDOM();
             }
             editToggleBtn.textContent = isEditing ? 'Save Edits' : 'Enable Live Editing';
+            editToggleBtn.classList.toggle('btn-crimson', isEditing);
         });
     }
 
@@ -1514,6 +1613,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (row.key === 'criyxen_site_config') {
                     siteConfig = { ...DEFAULTS.siteConfig, ...row.value };
                     applySiteConfigToDOM();
+                } else if (row.key === 'criyxen_avatars_store') {
+                    savedAvatarsCloud = row.value || {};
+                    applyAllAvatarsToDOM();
                 } else if (row.key === 'criyxen_stream_schedule') {
                     streamSchedule = row.value;
                     renderStreamScheduleAndLeaderboard();
@@ -2378,6 +2480,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (confirm('Reset all site edits back to default?')) {
                 Object.keys(localStorage).forEach(k => { if (k.startsWith('criyxen_edit_')) localStorage.removeItem(k); });
                 localStorage.removeItem('criyxen_site_config');
+                localStorage.removeItem('criyxen_avatars_store');
                 localStorage.removeItem('criyxen_checklist');
                 localStorage.removeItem('criyxen_roadmap');
                 localStorage.removeItem('criyxen_stream_schedule');
@@ -2391,6 +2494,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const blob = new Blob([JSON.stringify({
                 exportedAt: new Date().toISOString(),
                 siteConfig,
+                savedAvatarsCloud,
                 checklistData,
                 roadmapData,
                 streamSchedule,

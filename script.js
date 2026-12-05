@@ -1260,12 +1260,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ------------------------------------------------------------------
-    // 8. GLOBAL REAL-TIME MODERATED POP-UP LIVE CHAT (SUPABASE)
+    // 8. GLOBAL REAL-TIME MODERATED POP-UP LIVE CHAT (SUPABASE) + UNREAD ALERT
     // ------------------------------------------------------------------
     if (inPagesFolder && !isInsidePersistentFrame && !document.getElementById('chat-toggle-btn')) {
         document.body.insertAdjacentHTML('beforeend', `
             <div class="chat-widget-container">
-                <button id="chat-toggle-btn" class="chat-toggle-btn">LIVE CHAT</button>
+                <button id="chat-toggle-btn" class="chat-toggle-btn" aria-label="Open Live Chat">
+                    <span>LIVE CHAT</span>
+                    <span id="chat-unread-badge" class="chat-unread-badge" style="display:none;">0</span>
+                </button>
                 <div id="chat-popup-box" class="chat-popup-box">
                     <div class="chat-popup-header">
                         <span style="font-family:'Orbitron'; font-size:0.78rem; color:var(--red-bright);">LIVE COMMUNITY CHAT</span>
@@ -1328,6 +1331,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     const chatToggleBtn = document.getElementById('chat-toggle-btn');
     const chatPopupBox = document.getElementById('chat-popup-box');
     const chatMessagesEl = document.getElementById('chat-messages');
+    const chatUnreadBadge = document.getElementById('chat-unread-badge');
+
+    let unreadChatCount = parseInt(sessionStorage.getItem('criyxen_unread_chat') || '0', 10);
+
+    const isChatCurrentlyOpen = () => Boolean(chatPopupBox && chatPopupBox.style.display === 'flex');
+
+    function updateUnreadAlertUI() {
+        if (!chatUnreadBadge || !chatToggleBtn) return;
+        if (unreadChatCount > 0 && !isChatCurrentlyOpen()) {
+            chatUnreadBadge.textContent = unreadChatCount > 99 ? '99+' : String(unreadChatCount);
+            chatUnreadBadge.style.display = 'inline-flex';
+            chatToggleBtn.classList.add('has-unread');
+            chatToggleBtn.title = `${unreadChatCount} new message${unreadChatCount > 1 ? 's' : ''} in Live Chat`;
+        } else {
+            chatUnreadBadge.style.display = 'none';
+            chatToggleBtn.classList.remove('has-unread');
+            chatToggleBtn.title = 'Open Live Chat';
+        }
+    }
+
+    function incrementUnreadMessages(count = 1) {
+        if (isChatCurrentlyOpen() || count <= 0) return;
+        unreadChatCount += count;
+        sessionStorage.setItem('criyxen_unread_chat', String(unreadChatCount));
+        updateUnreadAlertUI();
+    }
+
+    function clearUnreadMessages() {
+        unreadChatCount = 0;
+        sessionStorage.setItem('criyxen_unread_chat', '0');
+        updateUnreadAlertUI();
+    }
 
     let guestNumber = parseInt(localStorage.getItem('criyxen_guest_counter') || '0', 10);
     let sessionGuestName = sessionStorage.getItem('criyxen_session_guest_name');
@@ -1450,6 +1485,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     chatHistory.push(incoming);
                     saveJSON('criyxen_chat_history', chatHistory);
                     renderChatMessages();
+                    const myName = getActiveChatIdentity().name.toLowerCase();
+                    if (incoming.sender && incoming.sender.toLowerCase() !== myName) {
+                        incrementUnreadMessages(1);
+                    }
                 }
             })
             .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_messages' }, (payload) => {
@@ -1483,14 +1522,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             })
             .subscribe();
-    // Fallback sync every 3 seconds so messages always appear across all users
+
+        // Fallback sync every 3 seconds so messages and unread counts stay accurate
         setInterval(async () => {
             if (!sbClient) return;
             const { data } = await sbClient.from('chat_messages').select('*').order('id', { ascending: true }).limit(120);
             if (data && JSON.stringify(data) !== JSON.stringify(chatHistory)) {
+                const existingIds = new Set(chatHistory.map(m => m.id).filter(Boolean));
+                const myName = getActiveChatIdentity().name.toLowerCase();
+                const newlyArrived = data.filter(m => m.id && !existingIds.has(m.id) && m.sender?.toLowerCase() !== myName);
                 chatHistory = data;
                 saveJSON('criyxen_chat_history', chatHistory);
                 renderChatMessages();
+                if (newlyArrived.length > 0) {
+                    incrementUnreadMessages(newlyArrived.length);
+                }
             }
         }, 3000);
     }
@@ -1502,17 +1548,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (sessionStorage.getItem('criyxen_chat_open') === 'true') {
             chatPopupBox.style.display = 'flex';
             chatToggleBtn.style.display = 'none';
+            clearUnreadMessages();
+        } else {
+            updateUnreadAlertUI();
         }
+
         chatToggleBtn.addEventListener('click', () => {
             chatPopupBox.style.display = 'flex';
             chatToggleBtn.style.display = 'none';
             sessionStorage.setItem('criyxen_chat_open', 'true');
+            clearUnreadMessages();
             renderChatMessages();
+            if (chatMessagesEl) chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
         });
+
         document.getElementById('chat-close-btn')?.addEventListener('click', () => {
             chatPopupBox.style.display = 'none';
-            chatToggleBtn.style.display = 'inline-block';
+            chatToggleBtn.style.display = 'inline-flex';
             sessionStorage.setItem('criyxen_chat_open', 'false');
+            updateUnreadAlertUI();
         });
 
         const drawer = document.getElementById('chat-connect-drawer');

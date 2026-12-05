@@ -10,9 +10,7 @@ const sbClient = (window.supabase && SUPABASE_URL && SUPABASE_KEY)
 
 (function initAssetShield() {
     if (window.self !== window.top) {
-        const s = document.createElement('style');
-        s.textContent = 'header { display: none !important; }';
-        document.head.appendChild(s);
+        document.documentElement.classList.add('in-iframe');
     }
     document.addEventListener('contextmenu', (e) => {
         if (localStorage.getItem('user_role') !== 'admin') e.preventDefault();
@@ -1088,7 +1086,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // Music Folder Player (../Music/)
+    // Music Folder Player (../Music/) & Flexbox Persistent Shell
     const isInsidePersistentFrame = window.self !== window.top;
 
     if (inPagesFolder && isInsidePersistentFrame) {
@@ -1219,20 +1217,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const openPageInShell = (url) => {
             const targetFile = url.split('/').pop().split('?')[0];
+            mainNavEl?.classList.remove('nav-open');
+
             if (!pageFrame) {
-                const headerEl = document.querySelector('header');
-                const headerH = headerEl ? headerEl.offsetHeight : 64;
-                document.querySelectorAll('main, footer, .container').forEach(el => el.remove());
+                document.querySelectorAll('main, footer, .container, .single-page-container, .editorial-gal-hero, .editorial-gal-shell').forEach(el => el.remove());
+                document.documentElement.classList.add('shell-locked');
+                document.body.classList.add('shell-locked');
 
                 pageFrame = document.createElement('iframe');
                 pageFrame.id = 'criyxen-page-frame';
-                pageFrame.style.cssText = `width:100%; height:calc(100vh - ${headerH}px); border:none; display:block; background:transparent;`;
-                document.body.style.overflow = 'hidden';
                 document.body.appendChild(pageFrame);
             }
             pageFrame.src = url;
             updateActiveNavHighlight(targetFile);
-            mainNavEl?.classList.remove('nav-open');
             try {
                 history.pushState({ url }, '', url);
             } catch {}

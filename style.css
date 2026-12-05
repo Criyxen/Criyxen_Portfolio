@@ -33,10 +33,11 @@
     padding: 0;
 }
 
-html {
-    scroll-behavior: smooth;
+html, body {
+    width: 100%;
     max-width: 100%;
     overflow-x: hidden;
+    scroll-behavior: smooth;
 }
 
 body {
@@ -48,8 +49,6 @@ body {
     color: var(--text-main);
     font-family: 'Poppins', sans-serif;
     line-height: 1.6;
-    max-width: 100%;
-    overflow-x: hidden;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
@@ -76,6 +75,8 @@ img, .protected-asset {
    2. HEADER & NAVIGATION
    ========================================================================== */
 header {
+    width: 100%;
+    max-width: 100%;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -87,6 +88,13 @@ header {
     top: 0;
     z-index: 1000;
     gap: 14px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
 }
 
 .brand h1 {
@@ -103,7 +111,7 @@ header {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-shrink: 0;
+    min-width: 0;
 }
 
 .pill-control {
@@ -117,6 +125,7 @@ header {
     border: 1px solid var(--purple-border);
     background: var(--purple-soft);
     color: var(--purple-bright);
+    min-width: 0;
 }
 
 .pill-control button {
@@ -125,6 +134,13 @@ header {
     color: var(--red-bright);
     cursor: pointer;
     font-size: 0.76rem;
+    flex-shrink: 0;
+}
+
+#track-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .device-clock-pill {
@@ -139,10 +155,11 @@ header {
     background: transparent;
     border: 1px solid var(--purple-bright);
     color: var(--purple-bright);
-    padding: 5px 10px;
+    padding: 6px 11px;
     border-radius: var(--radius-sm);
     font-size: 1rem;
     cursor: pointer;
+    flex-shrink: 0;
 }
 
 nav ul {
@@ -213,9 +230,12 @@ nav a:hover, nav a.active {
 .profile-split-grid > *,
 .sched-calendar-layout > * {
     min-width: 0;
+    max-width: 100%;
 }
 
 .card {
+    width: 100%;
+    max-width: 100%;
     background: var(--bg-card);
     border: 1px solid var(--purple-border);
     border-radius: var(--radius-lg);
@@ -365,6 +385,7 @@ h2 {
 
 .status-badge {
     display: inline-block;
+    max-width: 100%;
     background: rgba(16, 185, 129, 0.14);
     color: var(--status-online);
     padding: 3px 12px;
@@ -373,6 +394,7 @@ h2 {
     font-weight: 600;
     margin: 10px 0;
     border: 1px solid rgba(16, 185, 129, 0.45);
+    word-break: break-word;
 }
 
 .social-icons {
@@ -536,7 +558,7 @@ h2 {
     list-style: none;
     margin-top: 10px;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 6px 14px;
 }
 
@@ -1182,6 +1204,8 @@ h2 {
     color: var(--purple-bright);
     display: flex;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px;
 }
 
 .schedule-slot.live-day .schedule-day {
@@ -1576,7 +1600,7 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
 .status-pill-banned { background: var(--red-soft); color: #fda4af; border: 1px solid var(--red-bright); padding: 2px 8px; border-radius: 99px; font-size: 0.66rem; font-weight: 700; }
 
 /* Pop-Up Community Chat & Unread Alert Badge */
-.chat-widget-container { position: fixed; bottom: 18px; right: 18px; z-index: 2500; display: flex; flex-direction: column; align-items: flex-end; }
+.chat-widget-container { position: fixed; bottom: 16px; right: 16px; z-index: 2500; display: flex; flex-direction: column; align-items: flex-end; max-width: calc(100vw - 24px); }
 .chat-toggle-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, var(--red-primary), var(--purple-primary)); color: #fff; border: 1px solid var(--red-bright); border-radius: 999px; padding: 10px 18px; font-family: 'Orbitron', sans-serif; font-size: 0.74rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 20px rgba(225, 29, 72, 0.42); }
 .chat-toggle-btn.has-unread { box-shadow: 0 0 22px rgba(255, 42, 85, 0.75); }
 .chat-unread-badge {
@@ -1607,7 +1631,7 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
     100% { transform: scale(1); }
 }
 
-.chat-popup-box { width: 365px; max-width: calc(100vw - 32px); height: 475px; background: var(--bg-surface); border: 1px solid var(--red-primary); border-radius: var(--radius-lg); box-shadow: 0 12px 35px rgba(0, 0, 0, 0.9); display: none; flex-direction: column; overflow: hidden; }
+.chat-popup-box { width: 365px; max-width: calc(100vw - 24px); height: 475px; background: var(--bg-surface); border: 1px solid var(--red-primary); border-radius: var(--radius-lg); box-shadow: 0 12px 35px rgba(0, 0, 0, 0.9); display: none; flex-direction: column; overflow: hidden; }
 .chat-popup-header { background: linear-gradient(90deg, rgba(225, 29, 72, 0.22), rgba(147, 51, 234, 0.22)); padding: 10px 14px; border-bottom: 1px solid var(--purple-border); display: flex; justify-content: space-between; align-items: center; }
 .chat-close-btn { background: none; border: none; color: var(--text-main); font-size: 1.3rem; cursor: pointer; }
 .chat-identity-bar { padding: 8px 12px; background: #07050c; border-bottom: 1px solid var(--purple-border); font-size: 0.74rem; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -1646,7 +1670,7 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
 
 footer {
     text-align: center;
-    padding: 20px;
+    padding: 20px 14px 72px 14px;
     border-top: 1px solid var(--purple-border);
     margin-top: auto;
     font-size: 0.8rem;
@@ -1655,19 +1679,95 @@ footer {
 }
 
 /* ==========================================================================
-   7. FULL TABLET & MOBILE RESPONSIVE BREAKPOINTS
+   7. FULL TABLET & MOBILE RESPONSIVE BREAKPOINTS (ZERO HORIZONTAL SCROLL)
    ========================================================================== */
 @media (max-width: 1060px) {
-    header { flex-wrap: wrap; padding: 10px 16px; gap: 10px; }
-    .mobile-nav-toggle { display: inline-block; }
-    nav { width: 100%; display: none; }
-    nav.nav-open { display: block; padding-top: 8px; border-top: 1px solid var(--purple-border); }
-    nav ul { flex-wrap: wrap; gap: 10px; }
-    .container, .single-page-container { margin: 18px auto; padding: 0 14px; gap: 16px; }
-    .container, .contact-split, .manager-grid-2, .calendly-slots-preview { grid-template-columns: 1fr; }
-    .profile-split-grid { grid-template-columns: 200px 1fr; }
-    .card { padding: 16px; }
-    .avatar-wrapper { max-width: 240px; margin-left: auto; margin-right: auto; }
+    header {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        padding: 10px 14px;
+        gap: 8px;
+    }
+
+    .brand {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .mobile-nav-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .header-center-tools {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+        overflow: hidden;
+    }
+
+    .header-center-tools .pill-control:first-child {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    #track-name {
+        max-width: none !important;
+        flex: 1 1 auto;
+    }
+
+    .device-clock-pill {
+        flex-shrink: 0;
+        font-size: 0.62rem;
+    }
+
+    nav {
+        grid-column: 1 / -1;
+        grid-row: 3;
+        width: 100%;
+        display: none;
+    }
+
+    nav.nav-open {
+        display: block;
+        padding-top: 8px;
+        border-top: 1px solid var(--purple-border);
+    }
+
+    nav ul {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .container, .single-page-container {
+        margin: 16px auto;
+        padding: 0 12px;
+        gap: 16px;
+    }
+
+    .container, .contact-split, .manager-grid-2, .calendly-slots-preview {
+        grid-template-columns: 1fr;
+    }
+
+    .profile-split-grid {
+        grid-template-columns: 200px 1fr;
+    }
+
+    .card {
+        padding: 16px;
+    }
+
+    .avatar-wrapper {
+        max-width: 240px;
+        margin-left: auto;
+        margin-right: auto;
+    }
 }
 
 @media (max-width: 960px) {
@@ -1694,81 +1794,88 @@ footer {
 }
 
 @media (max-width: 768px) {
-    header {
-        padding: 10px 14px;
-    }
     .brand h1 {
         font-size: 1.2rem;
     }
-    .header-center-tools {
-        margin-left: auto;
-        gap: 6px;
-        max-width: 100%;
-    }
+
     .pill-control {
         padding: 4px 8px;
-        font-size: 0.66rem;
+        font-size: 0.65rem;
     }
-    #track-name {
-        max-width: 72px !important;
-    }
+
     .device-clock-pill {
-        font-size: 0.6rem;
+        font-size: 0.58rem;
     }
+
     nav ul {
         flex-direction: column;
         align-items: stretch;
         gap: 6px;
     }
+
     nav ul li a {
         display: block;
-        padding: 8px 10px;
+        padding: 9px 12px;
         border-radius: var(--radius-sm);
-        background: rgba(255, 255, 255, 0.03);
+        background: rgba(255, 255, 255, 0.04);
     }
+
     .nav-auth-btn {
         text-align: center;
     }
+
     .profile-split-grid {
         grid-template-columns: 1fr;
     }
+
     .hero-banner h1 {
-        font-size: 1.45rem;
+        font-size: 1.4rem;
         letter-spacing: 1px;
         word-break: break-word;
     }
+
     .editorial-gal-hero {
-        height: 250px;
+        height: 240px;
     }
+
     .editorial-hero-center {
         padding: 0 42px;
     }
+
     .editorial-hero-arrow {
         width: 32px;
         height: 32px;
         font-size: 0.85rem;
     }
+
     .arrow-left { left: 10px; }
     .arrow-right { right: 10px; }
+
     .editorial-gal-shell {
-        margin: 20px auto;
-        padding: 0 14px;
-        gap: 20px;
+        margin: 18px auto;
+        padding: 0 12px;
+        gap: 18px;
     }
+
     .split-auth-card {
         grid-template-columns: 1fr;
         max-width: 430px;
     }
+
     .auth-left-panel {
         padding: 30px 26px;
         border-right: none;
         border-bottom: 1px solid var(--purple-border);
     }
+
     .auth-greeting span { font-size: 1.5rem; }
     .auth-greeting strong, .auth-greeting .highlight-day { font-size: 1.75rem; }
+
     .auth-right-panel {
         padding: 30px 24px;
     }
+
+    /* Prevent mobile Safari/Chrome auto-zoom on form inputs */
     input[type="text"],
     input[type="email"],
     input[type="password"],
@@ -1780,32 +1887,33 @@ footer {
     .chat-select {
         font-size: 16px;
     }
+
+    /* Mobile-fit Chat Widget always visible inside viewport */
     .chat-widget-container {
         bottom: 12px;
         right: 12px;
-        left: 12px;
-        align-items: flex-end;
-        pointer-events: none;
+        left: auto;
+        max-width: calc(100vw - 24px);
     }
-    .chat-toggle-btn,
+
     .chat-popup-box {
-        pointer-events: auto;
-    }
-    .chat-popup-box {
-        width: 100%;
+        width: calc(100vw - 24px);
         max-width: 100%;
         height: min(440px, 72dvh);
     }
+
     .lightbox-modal,
     .modal-backdrop {
         padding: 12px;
     }
+
     .lightbox-content,
     .modal-card {
         padding: 16px;
         max-height: 88dvh;
         overflow-y: auto;
     }
+
     .inline-add-bar > * {
         width: 100% !important;
         flex: 1 1 100% !important;
@@ -1814,7 +1922,7 @@ footer {
 
 @media (max-width: 560px) {
     .editorial-hero-title {
-        font-size: 1.5rem;
+        font-size: 1.45rem;
         letter-spacing: 5px;
     }
     .editorial-portrait-grid {
@@ -1824,37 +1932,41 @@ footer {
 
 @media (max-width: 420px) {
     .brand h1 {
-        font-size: 1.05rem;
+        font-size: 1.08rem;
     }
-    #track-name {
-        max-width: 52px !important;
-    }
+
     .device-clock-pill {
-        display: none;
+        font-size: 0.54rem;
+        padding: 4px 6px;
     }
+
     .auth-body {
         padding: 12px;
     }
-    .auth-left-panel {
-        padding: 22px 18px;
-    }
+
+    .auth-left-panel,
     .auth-right-panel {
         padding: 22px 18px;
     }
+
     .auth-greeting span {
         font-size: 1.25rem;
     }
+
     .auth-greeting strong,
     .auth-greeting .highlight-day {
         font-size: 1.45rem;
     }
+
     .projects-grid,
     .gallery-grid {
         grid-template-columns: 1fr;
     }
+
     .sched-cal-day {
         font-size: 0.64rem;
     }
+
     .chat-toggle-btn {
         padding: 9px 14px;
         font-size: 0.68rem;

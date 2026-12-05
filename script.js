@@ -9,6 +9,11 @@ const sbClient = (window.supabase && SUPABASE_URL && SUPABASE_KEY)
     : null;
 
 (function initAssetShield() {
+    if (window.self !== window.top) {
+        const s = document.createElement('style');
+        s.textContent = 'header { display: none !important; }';
+        document.head.appendChild(s);
+    }
     document.addEventListener('contextmenu', (e) => {
         if (localStorage.getItem('user_role') !== 'admin') e.preventDefault();
     });

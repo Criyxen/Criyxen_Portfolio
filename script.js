@@ -8,6 +8,71 @@ const sbClient = (window.supabase && SUPABASE_URL && SUPABASE_KEY)
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
     : null;
 
+// Instant Theme & 60-30-10 Palette Hydrator + Cross-Tab & Iframe Sync
+const THEME_PALETTES = [
+    { id: 'crimson', label: 'Crimson' },
+    { id: 'cyber',   label: 'Cyber' },
+    { id: 'emerald', label: 'Emerald' },
+    { id: 'solar',   label: 'Solar' }
+];
+
+function applyStoredAppearance(overrideMode, overridePalette) {
+    const mode = overrideMode || localStorage.getItem('criyxen_theme_mode') || 'dark';
+    const palette = overridePalette || localStorage.getItem('criyxen_theme_palette') || 'crimson';
+
+    document.documentElement.setAttribute('data-mode', mode);
+    document.documentElement.setAttribute('data-palette', palette);
+
+    // Sync directly & via postMessage to the persistent shell iframe
+    const frame = document.getElementById('criyxen-page-frame');
+    if (frame) {
+        try {
+            if (frame.contentDocument && frame.contentDocument.documentElement) {
+                frame.contentDocument.documentElement.setAttribute('data-mode', mode);
+                frame.contentDocument.documentElement.setAttribute('data-palette', palette);
+            }
+        } catch {}
+        try {
+            frame.contentWindow?.postMessage({ type: 'criyxen_theme_sync', mode, palette }, '*');
+        } catch {}
+    }
+
+    const modeBtn = document.getElementById('theme-mode-toggle');
+    if (modeBtn) {
+        modeBtn.innerHTML = mode === 'light'
+            ? '<i class="fas fa-moon"></i><span>DARK</span>'
+            : '<i class="fas fa-sun"></i><span>LIGHT</span>';
+    }
+
+    const palBtn = document.getElementById('theme-palette-toggle');
+    if (palBtn) {
+        const currentObj = THEME_PALETTES.find(p => p.id === palette) || THEME_PALETTES[0];
+        palBtn.innerHTML = `
+            <span class="palette-swatch-dots">
+                <span class="swatch-60"></span>
+                <span class="swatch-30"></span>
+                <span class="swatch-10"></span>
+            </span>
+            <span>${currentObj.label.toUpperCase()}</span>
+        `;
+    }
+}
+applyStoredAppearance();
+
+// Sync across ALL open browser tabs & windows immediately when localStorage changes
+window.addEventListener('storage', (e) => {
+    if (e.key === 'criyxen_theme_mode' || e.key === 'criyxen_theme_palette') {
+        applyStoredAppearance();
+    }
+});
+
+// Listen for theme sync messages inside iframe pages or parent shell
+window.addEventListener('message', (ev) => {
+    if (ev.data?.type === 'criyxen_theme_sync') {
+        applyStoredAppearance(ev.data.mode, ev.data.palette);
+    }
+});
+
 (function initAssetShield() {
     if (window.self !== window.top) {
         document.documentElement.classList.add('in-iframe');
@@ -48,6 +113,47 @@ document.addEventListener('DOMContentLoaded', async () => {
     const homeAvatarPath = inPagesFolder ? '../Profile pic/Me.JPG' : 'Profile pic/Me.JPG';
     const profileAvatarPath = inPagesFolder ? '../02_character_and_cat_pack/6.png' : '02_character_and_cat_pack/6.png';
     const avatarScope = currentPage === 'profile.html' ? 'profile' : 'home';
+
+    // Inject Light/Dark Mode & 60-30-10 Theme Palette Controls into Header or Auth Gate
+    function mountThemeControls() {
+        if (document.getElementById('theme-switcher-group')) {
+            applyStoredAppearance();
+            return;
+        }
+        const switcherHTML = `
+            <div id="theme-switcher-group" class="theme-switcher-group">
+                <button type="button" id="theme-mode-toggle" class="theme-pill-btn" title="Switch Light / Dark Mode"></button>
+                <button type="button" id="theme-palette-toggle" class="theme-pill-btn" title="Switch 60-30-10 Color Scheme"></button>
+            </div>
+        `;
+        const centerTools = document.querySelector('.header-center-tools');
+        if (centerTools) {
+            centerTools.insertAdjacentHTML('beforeend', switcherHTML);
+        } else if (document.body.classList.contains('auth-body')) {
+            document.body.insertAdjacentHTML('afterbegin', `
+                <div style="position:fixed; top:16px; right:16px; z-index:2000;">
+                    ${switcherHTML}
+                </div>
+            `);
+        }
+
+        applyStoredAppearance();
+
+        document.getElementById('theme-mode-toggle')?.addEventListener('click', () => {
+            const nextMode = (localStorage.getItem('criyxen_theme_mode') || 'dark') === 'dark' ? 'light' : 'dark';
+            localStorage.setItem('criyxen_theme_mode', nextMode);
+            applyStoredAppearance(nextMode, null);
+        });
+
+        document.getElementById('theme-palette-toggle')?.addEventListener('click', () => {
+            const currentPal = localStorage.getItem('criyxen_theme_palette') || 'crimson';
+            const idx = THEME_PALETTES.findIndex(p => p.id === currentPal);
+            const nextPal = THEME_PALETTES[(idx + 1) % THEME_PALETTES.length].id;
+            localStorage.setItem('criyxen_theme_palette', nextPal);
+            applyStoredAppearance(null, nextPal);
+        });
+    }
+    mountThemeControls();
 
     // ------------------------------------------------------------------
     // 1. ROUTE GUARD & DATA STORE INITIALIZATION
@@ -537,7 +643,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const renderMiniVisitorLog = () => {
                     logDrawer.innerHTML = `<div style="font-family:'Orbitron'; font-size:0.62rem; color:var(--purple-bright); margin-bottom:6px; display:flex; justify-content:space-between;"><span>RECENT VISITORS LOG</span><span>${visitorLogs.length} LOGGED</span></div>` +
                         visitorLogs.slice(0, 25).map(v => `
-                            <div style="padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.06); display:flex; justify-content:space-between; gap:6px;">
+                            <div style="padding:4px 0; border-bottom:1px solid var(--subtle-row-border); display:flex; justify-content:space-between; gap:6px;">
                                 <span><strong style="color:${v.role === 'ADMIN' ? 'var(--red-bright)' : v.role === 'MEMBER' ? 'var(--purple-bright)' : 'var(--text-main)'};">${escapeHTML(v.visitor)}</strong> <span style="font-size:0.62rem; color:var(--text-muted);">(${escapeHTML(v.role)})</span></span>
                                 <span style="color:var(--text-muted); font-size:0.64rem; white-space:nowrap;">${v.time}</span>
                             </div>
@@ -657,7 +763,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <span class="phase-tag">${escapeHTML(step.phase || 'PHASE')}</span>
                         <span class="phase-status-pill status-${status}">${statusLabel}</span>
                     </div>
-                    <h3 style="color:#fff; font-size:1.02rem; margin-bottom:6px;">${escapeHTML(step.title)}</h3>
+                    <h3 style="font-size:1.02rem; margin-bottom:6px;">${escapeHTML(step.title)}</h3>
                     <p style="font-size:0.84rem; color:var(--text-muted);">${escapeHTML(step.desc || '')}</p>
                     ${deliverablesHTML ? `<ul class="pro-deliverables-list">${deliverablesHTML}</ul>` : ''}
                 `;
@@ -905,7 +1011,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             card.innerHTML = `
                 ${getTierLabelHTML(tier)}
                 <i class="fas fa-lock" style="font-size:1.4rem; color:var(--red-bright);"></i>
-                <h3 class="editorial-tile-title" style="font-size:0.88rem;">LOCKED ARCHIVE</h3>
+                <h3 class="editorial-tile-title" style="font-size:0.88rem; color:var(--text-main);">LOCKED ARCHIVE</h3>
                 <p style="font-size:0.74rem; color:var(--text-muted);">${tier === 'supporter' ? 'Available to Supporters.' : 'Available to Registered Members.'}</p>
             `;
             return card;
@@ -1338,10 +1444,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 pageFrame = document.createElement('iframe');
                 pageFrame.id = 'criyxen-page-frame';
-                pageFrame.addEventListener('load', syncScrollbarOffset);
+                pageFrame.addEventListener('load', () => {
+                    applyStoredAppearance();
+                    syncScrollbarOffset();
+                });
                 document.body.appendChild(pageFrame);
             }
             pageFrame.src = url;
+            applyStoredAppearance();
             updateActiveNavHighlight(targetFile);
             try {
                 history.pushState({ url }, '', url);
@@ -1352,6 +1462,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (ev.data?.type === 'criyxen_page_loaded') {
                 if (ev.data.title) document.title = ev.data.title;
                 if (ev.data.page) updateActiveNavHighlight(ev.data.page);
+                applyStoredAppearance();
                 syncScrollbarOffset();
             }
         });
@@ -1428,7 +1539,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <input type="text" id="connect-custom-name" placeholder="Display username">
                             <button type="button" id="save-connect-btn" class="btn-neon btn-sm">Link Social</button>
                         </div>
-                        <div id="connect-error" style="color:#fda4af; font-size:0.7rem; margin-top:6px; display:none;"></div>
+                        <div id="connect-error" style="color:var(--accent-badge-text); font-size:0.7rem; margin-top:6px; display:none;"></div>
                         <div style="display:flex; justify-content:space-between; margin-top:8px;">
                             <button type="button" id="member-logout-btn" class="btn-neon btn-crimson btn-sm" style="display:none;">Log Out</button>
                             <button type="button" id="cancel-connect-btn" class="btn-neon btn-sm" style="margin-left:auto;">Close</button>
@@ -1643,7 +1754,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             })
             .subscribe();
 
-        // Fallback sync every 3 seconds so messages and unread counts stay accurate
         setInterval(async () => {
             if (!sbClient) return;
             const { data } = await sbClient.from('chat_messages').select('*').order('id', { ascending: true }).limit(120);
@@ -2376,7 +2486,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
                         <td><strong>${escapeHTML(sup.name)}</strong></td>
-                        <td style="color:#fda4af; font-weight:700;">₱${sup.amount}</td>
+                        <td style="color:var(--accent-badge-text); font-weight:700;">₱${sup.amount}</td>
                         <td>${escapeHTML(sup.message)}</td>
                         <td style="display:flex; gap:6px;">
                             <button class="btn-neon btn-sm" data-edit-sup="${idx}">Edit</button>

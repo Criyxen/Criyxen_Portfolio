@@ -94,6 +94,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ------------------------------------------------------------------
     // INDEXEDDB LARGE MEDIA VAULT (All Images, Videos & Animation Files)
     // ------------------------------------------------------------------
+    const activeBlobUrlCache = new Map();
+
     const MediaVaultDB = {
         dbName: 'CriyxenMediaVaultDB',
         storeName: 'media_blobs',
@@ -119,6 +121,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         },
         async getUrl(id) {
+            if (!id) return '';
+            if (activeBlobUrlCache.has(id)) {
+                return activeBlobUrlCache.get(id);
+            }
             try {
                 const db = await this.open();
                 return await new Promise((resolve) => {
@@ -126,7 +132,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const req = tx.objectStore(this.storeName).get(id);
                     req.onsuccess = () => {
                         if (req.result instanceof Blob) {
-                            resolve(URL.createObjectURL(req.result));
+                            const url = URL.createObjectURL(req.result);
+                            activeBlobUrlCache.set(id, url);
+                            resolve(url);
                         } else {
                             resolve(req.result || '');
                         }
@@ -138,6 +146,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         },
         async remove(id) {
+            if (!id) return;
+            activeBlobUrlCache.delete(id);
             try {
                 const db = await this.open();
                 const tx = db.transaction(this.storeName, 'readwrite');
@@ -175,7 +185,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const mediaType = isVid ? 'video' : isAnimImg ? 'animation' : 'image';
         const mediaId = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-        // 1. Try uploading to Supabase Storage bucket 'portfolio-media' if configured
+        // 1. Always store the raw File/Blob in IndexedDB first (never fails on large videos)
+        await MediaVaultDB.put(mediaId, file);
+        const localBlobUrl = URL.createObjectURL(file);
+        activeBlobUrlCache.set(mediaId, localBlobUrl);
+
+        // 2. Try uploading to Supabase Storage bucket 'portfolio-media' so Guests/other devices can view it
         if (sbClient) {
             try {
                 const ext = fileExt || (isVid ? 'mp4' : 'png');
@@ -195,23 +210,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // 2. Always persist the raw File/Blob in IndexedDB under mediaId
-        await MediaVaultDB.put(mediaId, file);
-        const blobUrl = URL.createObjectURL(file);
-
-        // 3. Also generate DataURL for files <= 4MB so localStorage has a permanent fallback
-        let inlineDataUrl = '';
-        if (file.size <= 4 * 1024 * 1024) {
-            inlineDataUrl = await new Promise((resolve) => {
+        // 3. Only inline DataURL for tiny static images <= 250KB so JSON payload stays ultra-light
+        if (!isVid && !isAnimImg && file.size <= 250 * 1024) {
+            const tinyDataUrl = await new Promise((resolve) => {
                 const reader = new FileReader();
                 reader.onload = (ev) => resolve(ev.target.result || '');
                 reader.onerror = () => resolve('');
                 reader.readAsDataURL(file);
             });
+            if (tinyDataUrl) {
+                return { src: tinyDataUrl, mediaType, mediaId, fileExt };
+            }
         }
 
+        // 4. For all videos & animations, return the live blobUrl in memory while mediaId handles persistence
         return {
-            src: inlineDataUrl || blobUrl,
+            src: localBlobUrl,
             mediaType,
             mediaId,
             fileExt
@@ -221,9 +235,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function hydrateMediaUrls(items) {
         if (!Array.isArray(items)) return;
         for (const item of items) {
-            if (!item) continue;
-            // Re-hydrate from IndexedDB whenever mediaId exists and src is missing or an expired blob: URL
-            if (item.mediaId && (!item.img || item.img.startsWith('blob:'))) {
+            if (!item || !item.mediaId) continue;
+            // If img is empty or is a stale blob URL from a previous page load, restore from IndexedDB
+            if (!item.img || item.img.startsWith('blob:')) {
                 const freshUrl = await MediaVaultDB.getUrl(item.mediaId);
                 if (freshUrl) {
                     item.img = freshUrl;
@@ -397,7 +411,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const loadJSON = (key, fallback) => {
         try {
             const raw = localStorage.getItem(key);
-            return raw ? JSON.parse(raw) : fallback;
+            if (!raw) return fallback;
+            const parsed = JSON.parse(raw);
+            if (key === 'criyxen_gallery_items' && (!Array.isArray(parsed) || parsed.length === 0)) {
+                return fallback;
+            }
+            return parsed;
         } catch {
             return fallback;
         }
@@ -411,16 +430,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     const escapeHTML = (str) => String(str).replace(/[&<>"']/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[tag]));
 
+    let lastSelfStoreSyncAt = 0;
+
     async function pushStoreToCloud(key, value) {
+        // Strip temporary blob: URLs and huge data: URLs from storage payload while preserving mediaId & https URLs
         const serializable = Array.isArray(value)
-            ? value.map(item => (item && typeof item.img === 'string' && item.img.startsWith('blob:'))
-                ? { ...item, img: '' }
-                : item)
+            ? value.map(item => {
+                if (!item || typeof item.img !== 'string') return item;
+                if (item.img.startsWith('blob:') || item.img.length > 350000) {
+                    return { ...item, img: '' };
+                }
+                return item;
+            })
             : value;
 
         saveJSON(key, serializable);
         if (!sbClient) return;
         try {
+            lastSelfStoreSyncAt = Date.now();
             await sbClient.from('portfolio_store').upsert({ key, value: serializable, updated_at: new Date().toISOString() });
         } catch (err) {
             console.warn('Supabase store sync error:', err);
@@ -456,16 +483,50 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (storeRes.data && storeRes.data.length) {
                 storeRes.data.forEach(row => {
-                    saveJSON(row.key, row.value);
-                    if (row.key === 'criyxen_site_config') siteConfig = { ...DEFAULTS.siteConfig, ...row.value };
-                    if (row.key === 'criyxen_checklist') checklistData = row.value;
-                    if (row.key === 'criyxen_roadmap') roadmapData = row.value;
-                    if (row.key === 'criyxen_stream_schedule') streamSchedule = row.value;
-                    if (row.key === 'criyxen_games') gamesList = row.value;
-                    if (row.key === 'criyxen_hobbies') hobbiesList = row.value;
-                    if (row.key === 'criyxen_custom_projects') customProjects = row.value;
-                    if (row.key === 'criyxen_gallery_items') galleryItems = row.value;
-                    if (row.key === 'criyxen_avatars_store') savedAvatarsCloud = row.value || {};
+                    if (row.key === 'criyxen_site_config' && row.value) {
+                        siteConfig = { ...DEFAULTS.siteConfig, ...row.value };
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_checklist' && Array.isArray(row.value)) {
+                        checklistData = row.value;
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_roadmap' && Array.isArray(row.value)) {
+                        roadmapData = row.value;
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_stream_schedule' && Array.isArray(row.value)) {
+                        streamSchedule = row.value;
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_games' && Array.isArray(row.value)) {
+                        gamesList = row.value;
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_hobbies' && Array.isArray(row.value)) {
+                        hobbiesList = row.value;
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_custom_projects' && Array.isArray(row.value)) {
+                        const prevMap = new Map(customProjects.map(p => [p.id, p]));
+                        customProjects = row.value.map(incoming => {
+                            const prev = prevMap.get(incoming.id);
+                            return { ...incoming, img: incoming.img || (prev ? prev.img : '') };
+                        });
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_gallery_items' && Array.isArray(row.value) && row.value.length > 0) {
+                        const prevMap = new Map(galleryItems.map(g => [g.id, g]));
+                        galleryItems = row.value.map(incoming => {
+                            const prev = prevMap.get(incoming.id);
+                            return { ...incoming, img: incoming.img || (prev ? prev.img : '') };
+                        });
+                        saveJSON(row.key, row.value);
+                    }
+                    if (row.key === 'criyxen_avatars_store' && row.value) {
+                        savedAvatarsCloud = row.value;
+                        saveJSON(row.key, row.value);
+                    }
                 });
             }
 
@@ -489,6 +550,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     await hydrateFromSupabase();
+    if (!Array.isArray(galleryItems) || galleryItems.length === 0) {
+        galleryItems = [...DEFAULTS.galleryDefaults];
+    }
     await Promise.all([hydrateMediaUrls(galleryItems), hydrateMediaUrls(customProjects)]);
 
     if (activeMember && userRole === 'member') {
@@ -1053,18 +1117,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         lbMediaWrap.insertBefore(lbLottieWrap, lbWatermark || null);
     }
 
-    function openAssetLightbox({ id, title, desc, imgSrc, mediaType, fileExt, tier, downloadable }) {
+    async function openAssetLightbox({ id, mediaId, title, desc, imgSrc, mediaType, fileExt, tier, downloadable }) {
         if (!lightbox) return;
         if (!canAccessTier(tier)) {
             return alert(`Restricted Content: Only ${tier === 'supporter' ? 'Supporters' : 'Registered Members'} can view this resource.`);
+        }
+
+        // Resolve fresh media URL if needed without re-rendering or overwriting the gallery grid
+        let resolvedSrc = imgSrc || '';
+        if (mediaId && (!resolvedSrc || resolvedSrc.startsWith('blob:'))) {
+            const freshUrl = await MediaVaultDB.getUrl(mediaId);
+            if (freshUrl) resolvedSrc = freshUrl;
         }
 
         if (id) {
             const artIdx = galleryItems.findIndex(g => g.id === id);
             if (artIdx !== -1) {
                 galleryItems[artIdx].views = (galleryItems[artIdx].views || 0) + 1;
-                // Update view count quietly without tearing down or stripping active media URLs
-                pushStoreToCloud('criyxen_gallery_items', galleryItems);
                 document.querySelectorAll(`[data-views-id="${id}"]`).forEach(el => {
                     el.innerHTML = `<i class="fas fa-eye"></i> ${galleryItems[artIdx].views.toLocaleString()}`;
                 });
@@ -1074,21 +1143,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         lbTitle.textContent = title;
         lbDesc.textContent = desc;
         const ext = (fileExt || '').toLowerCase();
-        const isVid = mediaType === 'video' || isVideoAsset({ img: imgSrc, mediaType, fileExt: ext });
-        const isLottie = /^(json|lottie)$/i.test(ext) || /\.(json|lottie)(\?|$)/i.test(imgSrc || '');
+        const isVid = mediaType === 'video' || isVideoAsset({ img: resolvedSrc, mediaType, fileExt: ext });
+        const isLottie = /^(json|lottie)$/i.test(ext) || /\.(json|lottie)(\?|$)/i.test(resolvedSrc || '');
 
         if (lbLottieWrap) {
             lbLottieWrap.style.display = 'none';
             lbLottieWrap.innerHTML = '';
         }
 
-        if (imgSrc) {
+        if (resolvedSrc) {
             lbMediaWrap.style.display = 'flex';
             if (isVid && lbVideo) {
                 lbImg.style.display = 'none';
                 lbImg.src = '';
                 lbVideo.style.display = 'block';
-                lbVideo.src = imgSrc;
+                lbVideo.src = resolvedSrc;
+                lbVideo.load();
                 lbVideo.play().catch(() => {});
             } else if (isLottie && lbLottieWrap) {
                 if (lbVideo) { lbVideo.pause(); lbVideo.style.display = 'none'; lbVideo.src = ''; }
@@ -1101,7 +1171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         renderer: 'svg',
                         loop: true,
                         autoplay: true,
-                        path: imgSrc
+                        path: resolvedSrc
                     });
                 } else {
                     lbLottieWrap.innerHTML = `
@@ -1117,7 +1187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     lbVideo.src = '';
                 }
                 lbImg.style.display = 'block';
-                lbImg.src = imgSrc;
+                lbImg.src = resolvedSrc;
             }
         } else {
             lbMediaWrap.style.display = 'none';
@@ -1133,9 +1203,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         lbTierBadge.className = `access-tier-pill tier-${tier}`;
         lbTierBadge.textContent = tier === 'supporter' ? 'SUPPORTERS ONLY' : tier === 'member' ? 'MEMBERS ONLY' : 'PUBLIC';
 
-        if (downloadable && imgSrc && canAccessTier(tier)) {
+        if (downloadable && resolvedSrc && canAccessTier(tier)) {
             lbDownloadBtn.style.display = 'inline-flex';
-            lbDownloadBtn.href = imgSrc;
+            lbDownloadBtn.href = resolvedSrc;
             const dlExt = ext || (isVid ? 'mp4' : 'png');
             lbDownloadBtn.setAttribute('download', `${title.replace(/\s+/g, '_')}.${dlExt}`);
         } else {
@@ -1150,7 +1220,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (lbImg) lbImg.src = '';
             if (lbVideo) {
                 lbVideo.pause();
-                lbVideo.src = '';
+                lbVideo.removeAttribute('src');
+                lbVideo.load();
             }
             if (lbLottieWrap) {
                 lbLottieWrap.style.display = 'none';
@@ -1169,72 +1240,82 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     // --- PROJECTS GRID (ALL IMAGES, VIDEOS & ANIMATIONS + ADMIN-ONLY UPLOAD) ---
+    let isRenderingProjects = false;
     async function renderProjectsGrid() {
         const projectsGrid = document.getElementById('projects-grid');
-        if (!projectsGrid) return;
+        if (!projectsGrid || isRenderingProjects) return;
+        isRenderingProjects = true;
 
-        await hydrateMediaUrls(customProjects);
-        projectsGrid.querySelectorAll('.custom-project-card').forEach(el => el.remove());
+        try {
+            await hydrateMediaUrls(customProjects);
 
-        customProjects.forEach(proj => {
-            const tier = proj.access || 'public';
-            const card = document.createElement('div');
-            if (!canAccessTier(tier)) {
-                card.className = 'locked-vault-card custom-project-card';
-                card.innerHTML = `${getTierLabelHTML(tier)}<strong>Locked Project</strong><span style="font-size:0.74rem; color:var(--text-muted);">${tier === 'supporter' ? 'Supporter access required.' : 'Register as Member to unlock.'}</span>`;
-            } else {
-                const hasMedia = Boolean(proj.img);
-                const isVid = isVideoAsset(proj);
-                const isAnim = isVid || isAnimatedImageAsset(proj);
-                const ext = (proj.fileExt || '').toLowerCase();
-                const isLottie = /^(json|lottie)$/i.test(ext);
-
-                card.className = `project-thumb custom-project-card ${hasMedia ? 'has-media' : ''}`;
-
-                if (hasMedia) {
-                    let mediaTag = '';
-                    if (isVid) {
-                        mediaTag = `<video src="${proj.img}" muted loop playsinline preload="metadata" class="protected-asset"></video>`;
-                    } else if (isLottie) {
-                        mediaTag = `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:var(--bg-surface);"><i class="fas fa-film" style="font-size:2.2rem; color:var(--red-bright);"></i></div>`;
-                    } else {
-                        mediaTag = `<img src="${proj.img}" alt="${escapeHTML(proj.title)}" class="protected-asset">`;
-                    }
-
-                    const typeBadge = isAnim
-                        ? `<span class="media-type-badge"><i class="fas fa-play"></i> ANIMATION</span>`
-                        : '';
-
-                    card.innerHTML = `
-                        <div class="project-media-preview">${mediaTag}</div>
-                        ${typeBadge}
-                        <div class="proj-card-body">
-                            ${getTierLabelHTML(tier)}
-                            <strong>${escapeHTML(proj.title)}</strong>
-                            <span class="proj-badge">${escapeHTML(proj.category)}</span>
-                        </div>
-                    `;
-                    if (isVid) {
-                        const vidEl = card.querySelector('video');
-                        card.addEventListener('mouseenter', () => vidEl?.play().catch(() => {}));
-                        card.addEventListener('mouseleave', () => { if (vidEl) { vidEl.pause(); vidEl.currentTime = 0; } });
-                    }
+            const fragment = document.createDocumentFragment();
+            customProjects.forEach(proj => {
+                const tier = proj.access || 'public';
+                const card = document.createElement('div');
+                if (!canAccessTier(tier)) {
+                    card.className = 'locked-vault-card custom-project-card';
+                    card.innerHTML = `${getTierLabelHTML(tier)}<strong>Locked Project</strong><span style="font-size:0.74rem; color:var(--text-muted);">${tier === 'supporter' ? 'Supporter access required.' : 'Register as Member to unlock.'}</span>`;
                 } else {
-                    card.innerHTML = `${getTierLabelHTML(tier)}<strong>${escapeHTML(proj.title)}</strong><span style="font-size:0.72rem; color:var(--text-muted);">${escapeHTML(proj.category)}</span>`;
-                }
+                    const hasMedia = Boolean(proj.img || proj.mediaId);
+                    const isVid = isVideoAsset(proj);
+                    const isAnim = isVid || isAnimatedImageAsset(proj);
+                    const ext = (proj.fileExt || '').toLowerCase();
+                    const isLottie = /^(json|lottie)$/i.test(ext);
 
-                card.addEventListener('click', () => openAssetLightbox({
-                    title: proj.title,
-                    desc: proj.desc,
-                    imgSrc: proj.img || '',
-                    mediaType: isVid ? 'video' : isAnim ? 'animation' : 'image',
-                    fileExt: proj.fileExt || '',
-                    tier,
-                    downloadable: Boolean(proj.img)
-                }));
-            }
-            projectsGrid.appendChild(card);
-        });
+                    card.className = `project-thumb custom-project-card ${hasMedia ? 'has-media' : ''}`;
+
+                    if (hasMedia) {
+                        let mediaTag = '';
+                        if (isVid && proj.img) {
+                            mediaTag = `<video src="${proj.img}" muted loop playsinline preload="metadata" class="protected-asset"></video>`;
+                        } else if (isLottie || !proj.img) {
+                            mediaTag = `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:var(--bg-surface);"><i class="fas fa-film" style="font-size:2.2rem; color:var(--red-bright);"></i></div>`;
+                        } else {
+                            mediaTag = `<img src="${proj.img}" alt="${escapeHTML(proj.title)}" class="protected-asset">`;
+                        }
+
+                        const typeBadge = isAnim
+                            ? `<span class="media-type-badge"><i class="fas fa-play"></i> ANIMATION</span>`
+                            : '';
+
+                        card.innerHTML = `
+                            <div class="project-media-preview">${mediaTag}</div>
+                            ${typeBadge}
+                            <div class="proj-card-body">
+                                ${getTierLabelHTML(tier)}
+                                <strong>${escapeHTML(proj.title)}</strong>
+                                <span class="proj-badge">${escapeHTML(proj.category)}</span>
+                            </div>
+                        `;
+                        if (isVid && proj.img) {
+                            const vidEl = card.querySelector('video');
+                            card.addEventListener('mouseenter', () => vidEl?.play().catch(() => {}));
+                            card.addEventListener('mouseleave', () => { if (vidEl) { vidEl.pause(); vidEl.currentTime = 0; } });
+                        }
+                    } else {
+                        card.innerHTML = `${getTierLabelHTML(tier)}<strong>${escapeHTML(proj.title)}</strong><span style="font-size:0.72rem; color:var(--text-muted);">${escapeHTML(proj.category)}</span>`;
+                    }
+
+                    card.addEventListener('click', () => openAssetLightbox({
+                        mediaId: proj.mediaId || '',
+                        title: proj.title,
+                        desc: proj.desc,
+                        imgSrc: proj.img || '',
+                        mediaType: isVid ? 'video' : isAnim ? 'animation' : 'image',
+                        fileExt: proj.fileExt || '',
+                        tier,
+                        downloadable: Boolean(proj.img || proj.mediaId)
+                    }));
+                }
+                fragment.appendChild(card);
+            });
+
+            projectsGrid.querySelectorAll('.custom-project-card').forEach(el => el.remove());
+            projectsGrid.appendChild(fragment);
+        } finally {
+            isRenderingProjects = false;
+        }
     }
     renderProjectsGrid();
 
@@ -1263,22 +1344,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         const submitBtn = e.target.querySelector('button[type="submit"]');
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Uploading...'; }
 
-        const uploaded = await processAdminMediaUpload(file, 'project');
-        customProjects.unshift({
-            id: `proj_${Date.now()}`,
-            title,
-            category,
-            desc,
-            img: uploaded.src,
-            mediaType: uploaded.mediaType,
-            mediaId: uploaded.mediaId,
-            fileExt: uploaded.fileExt,
-            access
-        });
-        await pushStoreToCloud('criyxen_custom_projects', customProjects);
-        e.target.reset();
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Add Project'; }
-        await renderProjectsGrid();
+        try {
+            const uploaded = await processAdminMediaUpload(file, 'project');
+            customProjects.unshift({
+                id: `proj_${Date.now()}`,
+                title,
+                category,
+                desc,
+                img: uploaded.src,
+                mediaType: uploaded.mediaType,
+                mediaId: uploaded.mediaId,
+                fileExt: uploaded.fileExt,
+                access
+            });
+            await pushStoreToCloud('criyxen_custom_projects', customProjects);
+            e.target.reset();
+            await renderProjectsGrid();
+        } finally {
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Add Project'; }
+        }
     });
 
     document.getElementById('add-project-btn')?.addEventListener('click', async () => {
@@ -1324,15 +1408,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isAnim = isVid || isAnimatedImageAsset(item);
         const ext = (item.fileExt || '').toLowerCase();
         const isLottie = /^(json|lottie)$/i.test(ext);
-        const mediaSrc = item.img || profileAvatarPath;
+        const mediaSrc = item.img || '';
 
         let mediaTag = '';
-        if (isVid) {
+        if (isVid && mediaSrc) {
             mediaTag = `<video src="${mediaSrc}" muted loop playsinline preload="metadata" class="protected-asset"></video>`;
-        } else if (isLottie) {
+        } else if (isLottie || (isVid && !mediaSrc)) {
             mediaTag = `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:var(--bg-surface);"><i class="fas fa-film" style="font-size:2.6rem; color:var(--red-bright);"></i></div>`;
         } else {
-            mediaTag = `<img src="${mediaSrc}" alt="${escapeHTML(item.title)}" class="protected-asset">`;
+            mediaTag = `<img src="${mediaSrc || profileAvatarPath}" alt="${escapeHTML(item.title)}" class="protected-asset">`;
         }
 
         const typeBadge = isAnim
@@ -1355,7 +1439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
         `;
 
-        if (isVid) {
+        if (isVid && mediaSrc) {
             const vidEl = card.querySelector('video');
             card.addEventListener('mouseenter', () => vidEl?.play().catch(() => {}));
             card.addEventListener('mouseleave', () => { if (vidEl) { vidEl.pause(); vidEl.currentTime = 0; } });
@@ -1363,9 +1447,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         card.addEventListener('click', () => openAssetLightbox({
             id: item.id,
+            mediaId: item.mediaId || '',
             title: item.title,
             desc: item.caption,
-            imgSrc: mediaSrc,
+            imgSrc: mediaSrc || profileAvatarPath,
             mediaType: isVid ? 'video' : isAnim ? 'animation' : 'image',
             fileExt: item.fileExt || '',
             tier,
@@ -1413,36 +1498,56 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderGalleryContainers();
     });
 
+    let isRenderingGallery = false;
     async function renderGalleryContainers() {
-        await hydrateMediaUrls(galleryItems);
+        if (isRenderingGallery) return;
+        isRenderingGallery = true;
 
-        const fullGalleryGrid = document.getElementById('gallery-grid');
-        if (fullGalleryGrid) {
-            fullGalleryGrid.innerHTML = '';
-            const filtered = galleryItems.filter(item => {
-                const tier = item.access || 'public';
-                const matchesTier = activeGalleryTierFilter === 'all' || tier === activeGalleryTierFilter;
-                const matchesSearch = !activeGallerySearchQuery ||
-                    item.title.toLowerCase().includes(activeGallerySearchQuery) ||
-                    item.caption.toLowerCase().includes(activeGallerySearchQuery);
-                return matchesTier && matchesSearch;
-            });
-
-            if (!filtered.length) {
-                fullGalleryGrid.innerHTML = '<p style="color:var(--text-muted); font-size:0.84rem; grid-column:1/-1;">No artworks or animations match your filter.</p>';
-            } else {
-                filtered.forEach(item => fullGalleryGrid.appendChild(buildEditorialTileElement(item)));
+        try {
+            if (!Array.isArray(galleryItems) || galleryItems.length === 0) {
+                galleryItems = [...DEFAULTS.galleryDefaults];
             }
-            updateEditorialHeroShowcase();
-        }
 
-        const homePopularGallery = document.getElementById('home-popular-gallery');
-        if (homePopularGallery) {
-            homePopularGallery.innerHTML = '';
-            const popularSorted = [...galleryItems]
-                .sort((a, b) => (b.views || 0) - (a.views || 0))
-                .slice(0, 3);
-            popularSorted.forEach(item => homePopularGallery.appendChild(buildEditorialTileElement(item)));
+            await hydrateMediaUrls(galleryItems);
+
+            const fullGalleryGrid = document.getElementById('gallery-grid');
+            if (fullGalleryGrid) {
+                const filtered = galleryItems.filter(item => {
+                    const tier = item.access || 'public';
+                    const matchesTier = activeGalleryTierFilter === 'all' || tier === activeGalleryTierFilter;
+                    const matchesSearch = !activeGallerySearchQuery ||
+                        (item.title || '').toLowerCase().includes(activeGallerySearchQuery) ||
+                        (item.caption || '').toLowerCase().includes(activeGallerySearchQuery);
+                    return matchesTier && matchesSearch;
+                });
+
+                const fragment = document.createDocumentFragment();
+                if (!filtered.length) {
+                    const msg = document.createElement('p');
+                    msg.style.cssText = 'color:var(--text-muted); font-size:0.84rem; grid-column:1/-1;';
+                    msg.textContent = 'No artworks or animations match your filter.';
+                    fragment.appendChild(msg);
+                } else {
+                    filtered.forEach(item => fragment.appendChild(buildEditorialTileElement(item)));
+                }
+
+                fullGalleryGrid.innerHTML = '';
+                fullGalleryGrid.appendChild(fragment);
+                updateEditorialHeroShowcase();
+            }
+
+            const homePopularGallery = document.getElementById('home-popular-gallery');
+            if (homePopularGallery) {
+                const popularSorted = [...galleryItems]
+                    .sort((a, b) => (b.views || 0) - (a.views || 0))
+                    .slice(0, 3);
+                const fragment = document.createDocumentFragment();
+                popularSorted.forEach(item => fragment.appendChild(buildEditorialTileElement(item)));
+                homePopularGallery.innerHTML = '';
+                homePopularGallery.appendChild(fragment);
+            }
+        } finally {
+            isRenderingGallery = false;
         }
     }
     renderGalleryContainers();
@@ -1459,22 +1564,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             const submitBtn = e.target.querySelector('button[type="submit"]');
             if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Uploading...'; }
 
-            const uploaded = await processAdminMediaUpload(file, 'gallery');
-            galleryItems.unshift({
-                id: `art_${Date.now()}`,
-                img: uploaded.src,
-                mediaType: uploaded.mediaType,
-                mediaId: uploaded.mediaId,
-                fileExt: uploaded.fileExt,
-                title,
-                caption,
-                access,
-                views: 1
-            });
-            await pushStoreToCloud('criyxen_gallery_items', galleryItems);
-            e.target.reset();
-            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Upload Media'; }
-            await renderGalleryContainers();
+            try {
+                const uploaded = await processAdminMediaUpload(file, 'gallery');
+                galleryItems.unshift({
+                    id: `art_${Date.now()}`,
+                    img: uploaded.src,
+                    mediaType: uploaded.mediaType,
+                    mediaId: uploaded.mediaId,
+                    fileExt: uploaded.fileExt,
+                    title,
+                    caption,
+                    access,
+                    views: 1
+                });
+                await pushStoreToCloud('criyxen_gallery_items', galleryItems);
+                e.target.reset();
+                await renderGalleryContainers();
+            } finally {
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Upload Media'; }
+            }
         }
     });
 
@@ -2071,23 +2179,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             })
             .on('postgres_changes', { event: '*', schema: 'public', table: 'portfolio_store' }, async (payload) => {
+                // Ignore echo from our own recent upsert so we never overwrite live memory
+                if (Date.now() - lastSelfStoreSyncAt < 2500) return;
+
                 const row = payload.new;
                 if (!row) return;
                 saveJSON(row.key, row.value);
-                if (row.key === 'criyxen_site_config') {
+                if (row.key === 'criyxen_site_config' && row.value) {
                     siteConfig = { ...DEFAULTS.siteConfig, ...row.value };
                     applySiteConfigToDOM();
-                } else if (row.key === 'criyxen_avatars_store') {
-                    savedAvatarsCloud = row.value || {};
+                } else if (row.key === 'criyxen_avatars_store' && row.value) {
+                    savedAvatarsCloud = row.value;
                     applyAllAvatarsToDOM();
-                } else if (row.key === 'criyxen_stream_schedule') {
+                } else if (row.key === 'criyxen_stream_schedule' && Array.isArray(row.value)) {
                     streamSchedule = row.value;
                     renderStreamScheduleAndLeaderboard();
                 } else if (row.key === 'criyxen_checklist' || row.key === 'criyxen_roadmap') {
-                    if (row.key === 'criyxen_checklist') checklistData = row.value;
-                    if (row.key === 'criyxen_roadmap') roadmapData = row.value;
+                    if (row.key === 'criyxen_checklist' && Array.isArray(row.value)) checklistData = row.value;
+                    if (row.key === 'criyxen_roadmap' && Array.isArray(row.value)) roadmapData = row.value;
                     renderChecklistAndRoadmap();
-                } else if (row.key === 'criyxen_gallery_items' && Array.isArray(row.value)) {
+                } else if (row.key === 'criyxen_gallery_items' && Array.isArray(row.value) && row.value.length > 0) {
                     const prevMap = new Map(galleryItems.map(item => [item.id, item]));
                     galleryItems = row.value.map(incoming => {
                         const prev = prevMap.get(incoming.id);
@@ -2797,10 +2908,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const isVid = isVideoAsset(proj);
                     const isAnim = isVid || isAnimatedImageAsset(proj);
                     const isLottie = /^(json|lottie)$/i.test(proj.fileExt || '');
-                    const thumbHTML = proj.img
-                        ? (isVid
+                    const thumbHTML = (proj.img || proj.mediaId)
+                        ? (isVid && proj.img
                             ? `<video src="${proj.img}" muted style="width:40px; height:40px; object-fit:cover; border-radius:4px;"></video>`
-                            : isLottie
+                            : (isLottie || isVid)
                                 ? `<div style="width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:var(--bg-dark); border-radius:4px;"><i class="fas fa-film" style="color:var(--red-bright);"></i></div>`
                                 : `<img src="${proj.img}" alt="" style="width:40px; height:40px; object-fit:cover; border-radius:4px;">`)
                         : '';
@@ -2843,9 +2954,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const isVid = isVideoAsset(art);
                     const isAnim = isVid || isAnimatedImageAsset(art);
                     const isLottie = /^(json|lottie)$/i.test(art.fileExt || '');
-                    const thumbHTML = isVid
+                    const thumbHTML = (isVid && art.img)
                         ? `<video src="${art.img}" muted style="width:40px; height:40px; object-fit:cover; border-radius:4px;"></video>`
-                        : isLottie
+                        : (isLottie || isVid)
                             ? `<div style="width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:var(--bg-dark); border-radius:4px;"><i class="fas fa-film" style="color:var(--red-bright);"></i></div>`
                             : `<img src="${art.img || profileAvatarPath}" alt="" style="width:40px; height:40px; object-fit:cover; border-radius:4px;">`;
                     const row = document.createElement('div');

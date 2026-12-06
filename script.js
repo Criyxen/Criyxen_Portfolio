@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const avatarScope = currentPage === 'profile.html' ? 'profile' : 'home';
 
     // ------------------------------------------------------------------
-    // INDEXEDDB LARGE MEDIA VAULT (Supports Videos/Animations & Images)
+    // INDEXEDDB LARGE MEDIA VAULT (All Images, Videos & Animation Files)
     // ------------------------------------------------------------------
     const MediaVaultDB = {
         dbName: 'CriyxenMediaVaultDB',
@@ -150,19 +150,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!item) return false;
         if (item.mediaType === 'video') return true;
         const src = (item.img || item.mediaUrl || '').toLowerCase();
-        return src.startsWith('data:video/') || /\.(mp4|webm|mov|ogg|m4v)(\?|$)/i.test(src);
+        const ext = (item.fileExt || '').toLowerCase();
+        return src.startsWith('data:video/') ||
+            /^(mp4|m4v|webm|mov|avi|mkv|flv|wmv|ogv|ogg|3gp)$/i.test(ext) ||
+            /\.(mp4|m4v|webm|mov|avi|mkv|flv|wmv|ogv|ogg|3gp)(\?|$)/i.test(src);
+    };
+
+    const isAnimatedImageAsset = (item) => {
+        if (!item) return false;
+        if (item.mediaType === 'animation') return true;
+        const src = (item.img || item.mediaUrl || '').toLowerCase();
+        const ext = (item.fileExt || '').toLowerCase();
+        return src.startsWith('data:image/gif') ||
+            src.startsWith('data:image/apng') ||
+            /^(gif|apng|webp|svg|json|lottie)$/i.test(ext) ||
+            /\.(gif|apng|webp|svg|json|lottie)(\?|$)/i.test(src);
     };
 
     async function processAdminMediaUpload(file, prefix = 'media') {
-        if (!file) return { src: '', mediaType: 'image', mediaId: '' };
-        const isVid = file.type.startsWith('video/') || /\.(mp4|webm|mov|ogg|m4v)$/i.test(file.name);
-        const mediaType = isVid ? 'video' : 'image';
+        if (!file) return { src: '', mediaType: 'image', mediaId: '', fileExt: '' };
+        const fileExt = (file.name.split('.').pop() || '').toLowerCase();
+        const isVid = file.type.startsWith('video/') || /^(mp4|m4v|webm|mov|avi|mkv|flv|wmv|ogv|ogg|3gp)$/i.test(fileExt);
+        const isAnimImg = /^(gif|apng|webp|svg|json|lottie)$/i.test(fileExt);
+        const mediaType = isVid ? 'video' : isAnimImg ? 'animation' : 'image';
         const mediaId = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
         // 1. Try uploading to Supabase Storage bucket 'portfolio-media' if configured
         if (sbClient) {
             try {
-                const ext = file.name.split('.').pop() || (isVid ? 'mp4' : 'png');
+                const ext = fileExt || (isVid ? 'mp4' : 'png');
                 const filePath = `${prefix}/${mediaId}.${ext}`;
                 const { error: upErr } = await sbClient.storage.from('portfolio-media').upload(filePath, file, {
                     cacheControl: '3600',
@@ -171,7 +187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!upErr) {
                     const { data: pubData } = sbClient.storage.from('portfolio-media').getPublicUrl(filePath);
                     if (pubData?.publicUrl) {
-                        return { src: pubData.publicUrl, mediaType, mediaId };
+                        return { src: pubData.publicUrl, mediaType, mediaId, fileExt };
                     }
                 }
             } catch (e) {
@@ -179,11 +195,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // 2. Store raw File/Blob in IndexedDB (handles large animation MP4/WebM files smoothly)
+        // 2. Store raw File/Blob in IndexedDB (handles large animation & video files smoothly)
         await MediaVaultDB.put(mediaId, file);
         const blobUrl = URL.createObjectURL(file);
 
-        // 3. Also store compact DataURL if small (< 2.5MB) so JSON backups include it
+        // 3. Also store compact DataURL if <= 2.5MB
         let inlineDataUrl = '';
         if (file.size <= 2.5 * 1024 * 1024) {
             inlineDataUrl = await new Promise((resolve) => {
@@ -197,7 +213,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         return {
             src: inlineDataUrl || blobUrl,
             mediaType,
-            mediaId
+            mediaId,
+            fileExt
         };
     }
 
@@ -346,6 +363,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 caption: 'Official digital character avatar and crimson-obsidian portrait.',
                 img: profileAvatarPath,
                 mediaType: 'image',
+                fileExt: 'png',
                 access: 'public',
                 views: 428
             },
@@ -355,6 +373,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 caption: '2D animation lighting and atmosphere concept frame.',
                 img: profileAvatarPath,
                 mediaType: 'image',
+                fileExt: 'png',
                 access: 'public',
                 views: 315
             },
@@ -364,6 +383,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 caption: 'Character silhouette and crimson energy study.',
                 img: profileAvatarPath,
                 mediaType: 'image',
+                fileExt: 'png',
                 access: 'public',
                 views: 264
             }
@@ -388,7 +408,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const escapeHTML = (str) => String(str).replace(/[&<>"']/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[tag]));
 
     async function pushStoreToCloud(key, value) {
-        // Strip transient blob: URLs before serializing to localStorage / Supabase
         const serializable = Array.isArray(value)
             ? value.map(item => (item && typeof item.img === 'string' && item.img.startsWith('blob:'))
                 ? { ...item, img: '' }
@@ -999,7 +1018,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // ------------------------------------------------------------------
-    // 6. LIGHTBOX (IMAGES + VIDEOS/ANIMATIONS), PROJECTS & EDITORIAL GALLERY VAULT
+    // 6. LIGHTBOX (ALL IMAGES, VIDEOS & ANIMATIONS), PROJECTS & EDITORIAL GALLERY
     // ------------------------------------------------------------------
     const lightbox = document.getElementById('asset-lightbox');
     const lbImg = document.getElementById('lb-img');
@@ -1010,7 +1029,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const lbDownloadBtn = document.getElementById('lb-download-btn');
     const lbWatermark = document.getElementById('lb-watermark');
 
-    // Ensure #lb-video exists dynamically even on older HTML templates
     let lbVideo = document.getElementById('lb-video');
     if (lbMediaWrap && !lbVideo) {
         lbVideo = document.createElement('video');
@@ -1023,7 +1041,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         lbMediaWrap.insertBefore(lbVideo, lbWatermark || null);
     }
 
-    function openAssetLightbox({ id, title, desc, imgSrc, mediaType, tier, downloadable }) {
+    let lbLottieWrap = document.getElementById('lb-lottie-wrap');
+    if (lbMediaWrap && !lbLottieWrap) {
+        lbLottieWrap = document.createElement('div');
+        lbLottieWrap.id = 'lb-lottie-wrap';
+        lbLottieWrap.style.cssText = 'display:none; width:100%; height:46vh; align-items:center; justify-content:center; flex-direction:column; gap:10px; color:var(--text-main);';
+        lbMediaWrap.insertBefore(lbLottieWrap, lbWatermark || null);
+    }
+
+    function openAssetLightbox({ id, title, desc, imgSrc, mediaType, fileExt, tier, downloadable }) {
         if (!lightbox) return;
         if (!canAccessTier(tier)) {
             return alert(`Restricted Content: Only ${tier === 'supporter' ? 'Supporters' : 'Registered Members'} can view this resource.`);
@@ -1040,7 +1066,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         lbTitle.textContent = title;
         lbDesc.textContent = desc;
-        const isVid = mediaType === 'video' || isVideoAsset({ img: imgSrc, mediaType });
+        const ext = (fileExt || '').toLowerCase();
+        const isVid = mediaType === 'video' || isVideoAsset({ img: imgSrc, mediaType, fileExt: ext });
+        const isLottie = /^(json|lottie)$/i.test(ext) || /\.(json|lottie)(\?|$)/i.test(imgSrc || '');
+
+        if (lbLottieWrap) {
+            lbLottieWrap.style.display = 'none';
+            lbLottieWrap.innerHTML = '';
+        }
 
         if (imgSrc) {
             lbMediaWrap.style.display = 'flex';
@@ -1050,6 +1083,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                 lbVideo.style.display = 'block';
                 lbVideo.src = imgSrc;
                 lbVideo.play().catch(() => {});
+            } else if (isLottie && lbLottieWrap) {
+                if (lbVideo) { lbVideo.pause(); lbVideo.style.display = 'none'; lbVideo.src = ''; }
+                lbImg.style.display = 'none';
+                lbImg.src = '';
+                lbLottieWrap.style.display = 'flex';
+                if (window.lottie) {
+                    window.lottie.loadAnimation({
+                        container: lbLottieWrap,
+                        renderer: 'svg',
+                        loop: true,
+                        autoplay: true,
+                        path: imgSrc
+                    });
+                } else {
+                    lbLottieWrap.innerHTML = `
+                        <i class="fas fa-film" style="font-size:2.4rem; color:var(--red-bright);"></i>
+                        <strong style="font-family:'Orbitron',sans-serif; font-size:0.85rem;">VECTOR ANIMATION FILE (.${ext.toUpperCase() || 'JSON'})</strong>
+                        <span style="font-size:0.76rem; color:var(--text-muted);">Ready for download or Lottie player preview</span>
+                    `;
+                }
             } else {
                 if (lbVideo) {
                     lbVideo.pause();
@@ -1076,8 +1129,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (downloadable && imgSrc && canAccessTier(tier)) {
             lbDownloadBtn.style.display = 'inline-flex';
             lbDownloadBtn.href = imgSrc;
-            const ext = isVid ? 'mp4' : 'png';
-            lbDownloadBtn.setAttribute('download', `${title.replace(/\s+/g, '_')}.${ext}`);
+            const dlExt = ext || (isVid ? 'mp4' : 'png');
+            lbDownloadBtn.setAttribute('download', `${title.replace(/\s+/g, '_')}.${dlExt}`);
         } else {
             lbDownloadBtn.style.display = 'none';
         }
@@ -1092,6 +1145,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 lbVideo.pause();
                 lbVideo.src = '';
             }
+            if (lbLottieWrap) {
+                lbLottieWrap.style.display = 'none';
+                lbLottieWrap.innerHTML = '';
+            }
         }
     };
     document.getElementById('lb-close-btn')?.addEventListener('click', closeAssetLightbox);
@@ -1104,7 +1161,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return `<span class="access-tier-pill tier-public">PUBLIC</span>`;
     };
 
-    // --- PROJECTS GRID (IMAGES + ANIMATION VIDEOS + ADMIN-ONLY UPLOAD) ---
+    // --- PROJECTS GRID (ALL IMAGES, VIDEOS & ANIMATIONS + ADMIN-ONLY UPLOAD) ---
     function renderProjectsGrid() {
         const projectsGrid = document.getElementById('projects-grid');
         if (!projectsGrid) return;
@@ -1120,14 +1177,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else {
                 const hasMedia = Boolean(proj.img);
                 const isVid = isVideoAsset(proj);
+                const isAnim = isVid || isAnimatedImageAsset(proj);
+                const ext = (proj.fileExt || '').toLowerCase();
+                const isLottie = /^(json|lottie)$/i.test(ext);
+
                 card.className = `project-thumb custom-project-card ${hasMedia ? 'has-media' : ''}`;
 
                 if (hasMedia) {
-                    const mediaTag = isVid
-                        ? `<video src="${proj.img}" muted loop playsinline preload="metadata" class="protected-asset"></video>`
-                        : `<img src="${proj.img}" alt="${escapeHTML(proj.title)}" class="protected-asset">`;
-                    const typeBadge = isVid
-                        ? `<span class="media-type-badge"><i class="fas fa-film"></i> ANIMATION</span>`
+                    let mediaTag = '';
+                    if (isVid) {
+                        mediaTag = `<video src="${proj.img}" muted loop playsinline preload="metadata" class="protected-asset"></video>`;
+                    } else if (isLottie) {
+                        mediaTag = `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:var(--bg-surface);"><i class="fas fa-film" style="font-size:2.2rem; color:var(--red-bright);"></i></div>`;
+                    } else {
+                        mediaTag = `<img src="${proj.img}" alt="${escapeHTML(proj.title)}" class="protected-asset">`;
+                    }
+
+                    const typeBadge = isAnim
+                        ? `<span class="media-type-badge"><i class="fas fa-play"></i> ANIMATION</span>`
                         : '';
 
                     card.innerHTML = `
@@ -1152,7 +1219,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     title: proj.title,
                     desc: proj.desc,
                     imgSrc: proj.img || '',
-                    mediaType: isVid ? 'video' : 'image',
+                    mediaType: isVid ? 'video' : isAnim ? 'animation' : 'image',
+                    fileExt: proj.fileExt || '',
                     tier,
                     downloadable: Boolean(proj.img)
                 }));
@@ -1173,7 +1241,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }));
     });
 
-    // Admin-Only Upload Form on Projects Page (Supports Images + Animation Videos)
+    // Admin-Only Upload Form on Projects Page (All Images, Videos & Animations)
     document.getElementById('upload-project-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (userRole !== 'admin') return;
@@ -1196,6 +1264,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             img: uploaded.src,
             mediaType: uploaded.mediaType,
             mediaId: uploaded.mediaId,
+            fileExt: uploaded.fileExt,
             access
         });
         await pushStoreToCloud('criyxen_custom_projects', customProjects);
@@ -1204,7 +1273,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderProjectsGrid();
     });
 
-    // Fallback prompt button on Projects Page (if form is not present)
     document.getElementById('add-project-btn')?.addEventListener('click', async () => {
         if (userRole !== 'admin') return;
         const uploadForm = document.getElementById('upload-project-form');
@@ -1224,7 +1292,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderProjectsGrid();
     });
 
-    // --- EDITORIAL GALLERY (IMAGES + ANIMATION VIDEOS + ADMIN-ONLY UPLOAD) ---
+    // --- EDITORIAL GALLERY (ALL IMAGES, VIDEOS & ANIMATIONS + ADMIN-ONLY UPLOAD) ---
     let activeGalleryTierFilter = 'all';
     let activeGallerySearchQuery = '';
     let heroCarouselIndex = 0;
@@ -1245,11 +1313,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const isVid = isVideoAsset(item);
+        const isAnim = isVid || isAnimatedImageAsset(item);
+        const ext = (item.fileExt || '').toLowerCase();
+        const isLottie = /^(json|lottie)$/i.test(ext);
         const mediaSrc = item.img || profileAvatarPath;
-        const mediaTag = isVid
-            ? `<video src="${mediaSrc}" muted loop playsinline preload="metadata" class="protected-asset"></video>`
-            : `<img src="${mediaSrc}" alt="${escapeHTML(item.title)}" class="protected-asset">`;
-        const typeBadge = isVid
+
+        let mediaTag = '';
+        if (isVid) {
+            mediaTag = `<video src="${mediaSrc}" muted loop playsinline preload="metadata" class="protected-asset"></video>`;
+        } else if (isLottie) {
+            mediaTag = `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:var(--bg-surface);"><i class="fas fa-film" style="font-size:2.6rem; color:var(--red-bright);"></i></div>`;
+        } else {
+            mediaTag = `<img src="${mediaSrc}" alt="${escapeHTML(item.title)}" class="protected-asset">`;
+        }
+
+        const typeBadge = isAnim
             ? `<span class="media-type-badge"><i class="fas fa-play"></i> ANIMATION</span>`
             : '';
 
@@ -1280,7 +1358,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             title: item.title,
             desc: item.caption,
             imgSrc: mediaSrc,
-            mediaType: isVid ? 'video' : 'image',
+            mediaType: isVid ? 'video' : isAnim ? 'animation' : 'image',
+            fileExt: item.fileExt || '',
             tier,
             downloadable: true
         }));
@@ -1290,7 +1369,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function updateEditorialHeroShowcase() {
         const heroBg = document.getElementById('editorial-hero-bg');
         if (!heroBg) return;
-        const unlockedItems = galleryItems.filter(g => canAccessTier(g.access || 'public') && !isVideoAsset(g));
+        const unlockedItems = galleryItems.filter(g => canAccessTier(g.access || 'public') && !isVideoAsset(g) && !/^(json|lottie)$/i.test(g.fileExt || ''));
         if (!unlockedItems.length) return;
 
         heroCarouselIndex = ((heroCarouselIndex % unlockedItems.length) + unlockedItems.length) % unlockedItems.length;
@@ -1358,7 +1437,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     renderGalleryContainers();
 
-    // Admin-Only Upload Form on Gallery Page (Supports Images + Animation Videos)
+    // Admin-Only Upload Form on Gallery Page (All Images, Videos & Animations)
     document.getElementById('upload-gallery-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (userRole !== 'admin') return;
@@ -1376,6 +1455,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 img: uploaded.src,
                 mediaType: uploaded.mediaType,
                 mediaId: uploaded.mediaId,
+                fileExt: uploaded.fileExt,
                 title,
                 caption,
                 access,
@@ -2425,7 +2505,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderManager();
         });
 
-        // Manager: Add Project with Image or Animation Video
+        // Manager: Add Project with All Image, Video & Animation Files
         document.getElementById('mgr-add-proj-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const file = document.getElementById('mgr-proj-file')?.files[0];
@@ -2444,6 +2524,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 img: uploaded.src,
                 mediaType: uploaded.mediaType,
                 mediaId: uploaded.mediaId,
+                fileExt: uploaded.fileExt,
                 access
             });
             await pushStoreToCloud('criyxen_custom_projects', customProjects);
@@ -2451,7 +2532,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderManager();
         });
 
-        // Manager: Add Gallery Artwork or Animation Video
+        // Manager: Add Gallery Artwork, Video or Animation File
         document.getElementById('mgr-add-gal-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const file = document.getElementById('mgr-gal-file').files[0];
@@ -2466,6 +2547,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 img: uploaded.src,
                 mediaType: uploaded.mediaType,
                 mediaId: uploaded.mediaId,
+                fileExt: uploaded.fileExt,
                 title,
                 caption,
                 access,
@@ -2687,17 +2769,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                 projList.innerHTML = customProjects.length ? '' : '<p style="font-size:0.8rem; color:var(--text-muted);">No custom projects yet.</p>';
                 customProjects.forEach((proj, idx) => {
                     const isVid = isVideoAsset(proj);
+                    const isAnim = isVid || isAnimatedImageAsset(proj);
+                    const isLottie = /^(json|lottie)$/i.test(proj.fileExt || '');
                     const thumbHTML = proj.img
                         ? (isVid
                             ? `<video src="${proj.img}" muted style="width:40px; height:40px; object-fit:cover; border-radius:4px;"></video>`
-                            : `<img src="${proj.img}" alt="" style="width:40px; height:40px; object-fit:cover; border-radius:4px;">`)
+                            : isLottie
+                                ? `<div style="width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:var(--bg-dark); border-radius:4px;"><i class="fas fa-film" style="color:var(--red-bright);"></i></div>`
+                                : `<img src="${proj.img}" alt="" style="width:40px; height:40px; object-fit:cover; border-radius:4px;">`)
                         : '';
                     const row = document.createElement('div');
                     row.className = 'backend-list-row';
                     row.innerHTML = `
                         <div style="display:flex; align-items:center; gap:10px;">
                             ${thumbHTML}
-                            <div><strong>${escapeHTML(proj.title)}</strong> <span class="proj-badge">${escapeHTML(proj.category)}</span> ${isVid ? '<span class="proj-badge">VIDEO</span>' : ''}</div>
+                            <div><strong>${escapeHTML(proj.title)}</strong> <span class="proj-badge">${escapeHTML(proj.category)}</span> ${isAnim ? '<span class="proj-badge">ANIMATION</span>' : ''}</div>
                         </div>
                         <div style="display:flex; gap:6px; align-items:center;">
                             <select class="chat-select" style="padding:3px 6px; font-size:0.72rem; width:auto;" data-proj-tier="${idx}">
@@ -2729,15 +2815,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 galList.innerHTML = '';
                 galleryItems.forEach((art, idx) => {
                     const isVid = isVideoAsset(art);
+                    const isAnim = isVid || isAnimatedImageAsset(art);
+                    const isLottie = /^(json|lottie)$/i.test(art.fileExt || '');
                     const thumbHTML = isVid
                         ? `<video src="${art.img}" muted style="width:40px; height:40px; object-fit:cover; border-radius:4px;"></video>`
-                        : `<img src="${art.img || profileAvatarPath}" alt="" style="width:40px; height:40px; object-fit:cover; border-radius:4px;">`;
+                        : isLottie
+                            ? `<div style="width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:var(--bg-dark); border-radius:4px;"><i class="fas fa-film" style="color:var(--red-bright);"></i></div>`
+                            : `<img src="${art.img || profileAvatarPath}" alt="" style="width:40px; height:40px; object-fit:cover; border-radius:4px;">`;
                     const row = document.createElement('div');
                     row.className = 'backend-list-row';
                     row.innerHTML = `
                         <div style="display:flex; align-items:center; gap:10px;">
                             ${thumbHTML}
-                            <div><strong>${escapeHTML(art.title)}</strong> ${isVid ? '<span class="proj-badge">ANIMATION</span>' : ''}<div style="font-size:0.72rem; color:var(--text-muted);">Views: ${art.views || 0}</div></div>
+                            <div><strong>${escapeHTML(art.title)}</strong> ${isAnim ? '<span class="proj-badge">ANIMATION</span>' : ''}<div style="font-size:0.72rem; color:var(--text-muted);">Views: ${art.views || 0}</div></div>
                         </div>
                         <div style="display:flex; gap:6px; align-items:center;">
                             <select class="chat-select" style="padding:3px 6px; font-size:0.72rem; width:auto;" data-gal-tier="${idx}">

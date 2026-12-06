@@ -1787,6 +1787,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (audioElem && playlist.length > 0) {
+            const savedVol = parseFloat(sessionStorage.getItem('criyxen_music_vol') || '0.20');
+            audioElem.volume = Number.isNaN(savedVol) ? 0.20 : Math.min(1, Math.max(0, savedVol));
+
             const savedTrack = parseInt(sessionStorage.getItem('criyxen_track_idx') || '0', 10);
             const savedTime = parseFloat(sessionStorage.getItem('criyxen_track_time') || '0');
             const userPaused = sessionStorage.getItem('criyxen_autoplay_music') === 'false';
@@ -1855,6 +1858,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             sessionStorage.setItem('criyxen_track_time', '0');
             loadTrack(trackIdx + 1, true);
         });
+
+        if (audioElem && skipBtn && !document.getElementById('music-vol-slider')) {
+            const volSlider = document.createElement('input');
+            volSlider.id = 'music-vol-slider';
+            volSlider.type = 'range';
+            volSlider.min = '0';
+            volSlider.max = '1';
+            volSlider.step = '0.05';
+            volSlider.value = String(audioElem.volume);
+            volSlider.title = 'Music Volume';
+            volSlider.style.cssText = 'width:58px; accent-color:var(--red-bright); cursor:pointer; margin-left:6px;';
+            volSlider.addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                audioElem.volume = v;
+                sessionStorage.setItem('criyxen_music_vol', String(v));
+            });
+            skipBtn.parentElement?.appendChild(volSlider);
+        }
 
         let pageFrame = null;
 

@@ -3,308 +3,327 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Portfolio Manager | Criyxen</title>
-    <link rel="icon" type="image/png" href="../02_character_and_cat_pack/6.png">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <script>if (window.self !== window.top) document.documentElement.classList.add('in-iframe');</script>
+    <title>Criyxen | Portfolio Manager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="../style.css">
-    <script>
-        if (localStorage.getItem('user_role') !== 'admin') window.location.replace('home.html');
-    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
     <header>
-        <div class="brand"><h1><a href="home.html" data-cfg="brandTitle">Criyxen</a></h1></div>
+        <div class="brand">
+            <h1><a href="home.html" data-cfg="brandTitle">Criyxen</a></h1>
+        </div>
+        <button type="button" id="mobile-nav-toggle" class="mobile-nav-toggle" aria-label="Toggle Navigation">
+            <i class="fas fa-bars"></i>
+        </button>
         <div class="header-center-tools">
             <div class="pill-control">
-                <button id="play-pause-btn" aria-label="Play or Pause"><i class="fas fa-play"></i></button>
-                <button id="skip-btn" aria-label="Skip"><i class="fas fa-forward"></i></button>
-                <span id="track-name" style="max-width:115px; overflow:hidden; text-overflow:ellipsis;">instrumental-drift-phonk-145-bpm-dark</span>
-                <audio id="bg-audio" preload="metadata"></audio>
+                <i class="fas fa-music"></i>
+                <span id="track-name">Loading Music...</span>
+                <button type="button" id="play-pause-btn"><i class="fas fa-play"></i></button>
+                <button type="button" id="skip-btn"><i class="fas fa-forward"></i></button>
+                <audio id="bg-audio" preload="auto"></audio>
             </div>
-            <div class="pill-control device-clock-pill"><span id="device-live-clock">--:--:--</span></div>
-            <button id="mobile-nav-toggle" class="mobile-nav-toggle" aria-label="Menu">☰</button>
+            <div id="device-live-clock" class="pill-control device-clock-pill"></div>
         </div>
         <nav>
             <ul>
                 <li><a href="home.html">Home</a></li>
                 <li><a href="profile.html">Profile</a></li>
-                <li><a href="roadmap.html">Road Map</a></li>
-                <li><a href="gallery.html">Gallery</a></li>
+                <li><a href="roadmap.html">Roadmap</a></li>
                 <li><a href="projects.html">Projects</a></li>
+                <li><a href="gallery.html">Gallery</a></li>
                 <li><a href="contact.html">Contact</a></li>
-                <li><a href="manager.html" class="active admin-only nav-manager-link">Manager</a></li>
-                <li><a href="../index.html" class="nav-auth-btn" id="auth-btn">Sign Out</a></li>
+                <li class="admin-only" style="display:none;"><a href="manager.html" class="nav-manager-link active"><i class="fas fa-sliders-h"></i> Manager</a></li>
+                <li><a href="../index.html" id="auth-btn" class="nav-auth-btn">Logout</a></li>
             </ul>
         </nav>
     </header>
 
-    <main class="single-page-container" id="manager-root">
-        <!-- Overview Stats & Backup -->
-        <div class="card card-accent-red">
+    <div id="manager-root" class="single-page-container admin-only" style="display:none;">
+        <!-- Overview Stats -->
+        <section class="card card-accent-red">
             <h2>
-                Criyxen Portfolio Control Center
+                <span>CRIYXEN ADMIN CONTROL CENTER</span>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" id="export-db-btn" class="btn-neon btn-sm">Export JSON Backup</button>
-                    <button type="button" id="reset-edits-btn" class="btn-warn-sm">Reset Default Texts</button>
+                    <button type="button" id="export-db-btn" class="btn-neon btn-sm"><i class="fas fa-download"></i> Export Backup</button>
+                    <button type="button" id="reset-edits-btn" class="btn-danger-sm">Reset Defaults</button>
                 </div>
             </h2>
             <div class="backend-stats-grid">
                 <div class="stat-box">
                     <span class="stat-label">TOTAL VISITORS</span>
-                    <span class="stat-val" id="stat-visitors">0</span>
+                    <span id="stat-visitors" class="stat-val">0</span>
                 </div>
                 <div class="stat-box">
                     <span class="stat-label">TOTAL SUPPORT</span>
-                    <span class="stat-val" id="stat-donations" style="color:var(--red-bright);">₱0</span>
+                    <span id="stat-donations" class="stat-val">₱0</span>
                 </div>
                 <div class="stat-box">
-                    <span class="stat-label">REGISTERED MEMBERS</span>
-                    <span class="stat-val" id="stat-members">0</span>
+                    <span class="stat-label">MEMBERS</span>
+                    <span id="stat-members" class="stat-val">0</span>
                 </div>
                 <div class="stat-box">
                     <span class="stat-label">CHAT MESSAGES</span>
-                    <span class="stat-val" id="stat-chats">0</span>
+                    <span id="stat-chats" class="stat-val">0</span>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- Site Identity, Status & Links -->
-        <div class="card">
-            <h2>Site Identity, Status & Contact Config</h2>
+        <!-- Site Identity & Status -->
+        <section class="card">
+            <h2>SITE IDENTITY, PROFILE &amp; STATUS</h2>
             <form id="save-site-config-form">
                 <div class="manager-grid-2">
                     <div class="form-group">
-                        <label>Brand Title</label>
-                        <input type="text" id="cfg-brandTitle" required>
+                        <label for="cfg-brandTitle">Brand Title</label>
+                        <input type="text" id="cfg-brandTitle">
                     </div>
                     <div class="form-group">
-                        <label>Creator Name</label>
-                        <input type="text" id="cfg-creatorName" required>
+                        <label for="cfg-creatorName">Creator Name</label>
+                        <input type="text" id="cfg-creatorName">
                     </div>
                     <div class="form-group">
-                        <label>Course / Subtitle</label>
-                        <input type="text" id="cfg-courseSubtitle" required>
+                        <label for="cfg-courseSubtitle">Course Subtitle</label>
+                        <input type="text" id="cfg-courseSubtitle">
                     </div>
                     <div class="form-group">
-                        <label>Online Badge Visibility</label>
+                        <label for="cfg-heroHeading">Hero Heading</label>
+                        <input type="text" id="cfg-heroHeading">
+                    </div>
+                    <div class="form-group">
+                        <label for="cfg-heroTagline">Hero Tagline</label>
+                        <input type="text" id="cfg-heroTagline">
+                    </div>
+                    <div class="form-group">
+                        <label for="cfg-statusText">Current Activity Status</label>
+                        <input type="text" id="cfg-statusText">
+                    </div>
+                    <div class="form-group">
+                        <label for="cfg-dailyUpdateSub">Daily Update Subtitle</label>
+                        <input type="text" id="cfg-dailyUpdateSub">
+                    </div>
+                    <div class="form-group">
+                        <label for="cfg-online-status">Creator Online Indicator</label>
                         <select id="cfg-online-status" class="chat-select">
-                            <option value="true">Online (Visible)</option>
-                            <option value="false">Offline (Hidden)</option>
+                            <option value="true">Online</option>
+                            <option value="false">Offline</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Hero Heading</label>
-                        <input type="text" id="cfg-heroHeading" required>
+                        <label for="cfg-contactEmail">Contact Email</label>
+                        <input type="email" id="cfg-contactEmail">
                     </div>
                     <div class="form-group">
-                        <label>Hero Tagline</label>
-                        <input type="text" id="cfg-heroTagline" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Current Activity Status</label>
-                        <input type="text" id="cfg-statusText" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Daily Update Subtitle</label>
-                        <input type="text" id="cfg-dailyUpdateSub" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Contact Email</label>
-                        <input type="email" id="cfg-contactEmail" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Calendly Booking URL</label>
-                        <input type="url" id="cfg-calendlyUrl" required>
+                        <label for="cfg-calendlyUrl">Calendly Booking URL</label>
+                        <input type="url" id="cfg-calendlyUrl">
                     </div>
                 </div>
                 <div class="form-group">
-                    <label>Daily Update Body</label>
-                    <textarea id="cfg-dailyUpdateBody" rows="2" required></textarea>
+                    <label for="cfg-dailyUpdateBody">Daily Studio Update</label>
+                    <textarea id="cfg-dailyUpdateBody" rows="2"></textarea>
                 </div>
                 <div class="form-group">
-                    <label>Footer Copyright Text</label>
-                    <input type="text" id="cfg-footerText" required>
+                    <label for="cfg-footerText">Footer Copyright Text</label>
+                    <input type="text" id="cfg-footerText">
                 </div>
-                <button type="submit" class="btn-neon btn-crimson" style="width:100%;">SAVE GLOBAL SITE CONFIG</button>
+                <button type="submit" class="btn-neon btn-crimson">Save Global Settings</button>
             </form>
-        </div>
+        </section>
 
-        <!-- Streaming Schedule Calendar Manager -->
-        <div class="card">
-            <h2>Streaming Schedule Calendar</h2>
+        <!-- Projects Manager (Supports Images & Videos/Animations) -->
+        <section class="card card-accent-red">
+            <h2>PROJECTS MANAGER (IMAGES &amp; ANIMATION VIDEOS)</h2>
+            <form id="mgr-add-proj-form" class="inline-add-bar">
+                <input type="file" id="mgr-proj-file" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.gif">
+                <input type="text" id="mgr-proj-title" placeholder="Project Title" required>
+                <input type="text" id="mgr-proj-cat" placeholder="Category (e.g. 2D ANIMATION)" required>
+                <input type="text" id="mgr-proj-desc" placeholder="Description" required>
+                <select id="mgr-proj-tier" class="chat-select" style="width:auto;">
+                    <option value="public">Public</option>
+                    <option value="member">Members</option>
+                    <option value="supporter">Supporters</option>
+                </select>
+                <button type="submit" class="btn-neon btn-crimson btn-sm">Add Project</button>
+            </form>
+            <div id="backend-projects-list" class="backend-item-list"></div>
+        </section>
+
+        <!-- Gallery Vault Manager (Supports Images & Videos/Animations) -->
+        <section class="card card-accent-red">
+            <h2>GALLERY VAULT MANAGER (IMAGES &amp; ANIMATION VIDEOS)</h2>
+            <form id="mgr-add-gal-form" class="inline-add-bar">
+                <input type="file" id="mgr-gal-file" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.gif" required>
+                <input type="text" id="mgr-gal-title" placeholder="Artwork or Animation Title" required>
+                <input type="text" id="mgr-gal-caption" placeholder="Caption / Description" required>
+                <select id="mgr-gal-tier" class="chat-select" style="width:auto;">
+                    <option value="public">Public</option>
+                    <option value="member">Members</option>
+                    <option value="supporter">Supporters</option>
+                </select>
+                <button type="submit" class="btn-neon btn-crimson btn-sm">Upload to Vault</button>
+            </form>
+            <div id="backend-gallery-list" class="backend-item-list"></div>
+        </section>
+
+        <!-- Interactive Streaming Schedule Calendar -->
+        <section class="card">
+            <h2>STREAMING SCHEDULE CALENDAR</h2>
             <div class="sched-calendar-layout">
                 <div class="sched-calendar-widget">
                     <div class="sched-cal-header">
-                        <button type="button" id="cal-prev-month" class="btn-neon btn-sm" aria-label="Previous Month">&#10094;</button>
-                        <span id="cal-month-label" style="font-family:'Orbitron'; font-size:0.82rem; color:#fff; letter-spacing:1px;">NOVEMBER 2026</span>
-                        <button type="button" id="cal-next-month" class="btn-neon btn-sm" aria-label="Next Month">&#10095;</button>
+                        <button type="button" id="cal-prev-month" class="btn-neon btn-sm">&lt;</button>
+                        <strong id="cal-month-label" style="font-family:'Orbitron',sans-serif; font-size:0.78rem;">MONTH YEAR</strong>
+                        <button type="button" id="cal-next-month" class="btn-neon btn-sm">&gt;</button>
                     </div>
                     <div class="sched-cal-weekdays">
                         <span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span>
                     </div>
-                    <div class="sched-cal-grid" id="sched-cal-grid"></div>
+                    <div id="sched-cal-grid" class="sched-cal-grid"></div>
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:0.7rem; color:var(--text-muted);">
-                        <span><span class="cal-dot-legend"></span> Scheduled Stream</span>
-                        <button type="button" id="cal-show-all-btn" class="btn-neon btn-sm" style="padding:3px 8px; font-size:0.62rem;">Show All Slots</button>
+                        <span><span class="cal-dot-legend"></span>Scheduled Stream</span>
+                        <button type="button" id="cal-show-all-btn" class="btn-neon btn-sm">Show All</button>
                     </div>
                 </div>
 
                 <div class="sched-form-panel">
                     <form id="mgr-add-sched-form">
                         <div class="form-group">
-                            <label>Selected Calendar Date</label>
+                            <label for="mgr-sched-date">Stream Date</label>
                             <input type="date" id="mgr-sched-date" required>
                         </div>
                         <div class="form-group">
-                            <label>Stream Time</label>
+                            <label for="mgr-sched-time">Stream Time</label>
                             <input type="time" id="mgr-sched-time" value="19:00" required>
                         </div>
                         <div class="form-group">
-                            <label>Stream Topic / Activity</label>
-                            <input type="text" id="mgr-sched-act" placeholder="e.g. 2D Keyframing & Character Rigging" required>
+                            <label for="mgr-sched-act">Stream Activity</label>
+                            <input type="text" id="mgr-sched-act" placeholder="e.g. 2D Animation & Keyframing Lab" required>
                         </div>
-                        <button type="submit" class="btn-neon btn-crimson" style="width:100%;">SCHEDULE STREAM</button>
+                        <button type="submit" class="btn-neon btn-crimson btn-sm" style="width:100%;">Add Stream Slot</button>
                     </form>
                 </div>
             </div>
 
             <div style="margin-top:16px;">
-                <h4 id="mgr-sched-list-heading" style="font-family:'Orbitron'; font-size:0.72rem; color:var(--purple-bright); margin-bottom:8px;">ALL SCHEDULED STREAMS</h4>
-                <div class="backend-item-list" id="mgr-sched-list"></div>
-            </div>
-        </div>
-
-        <!-- Skill Checklist & Profile Interests -->
-        <div class="manager-grid-2" style="margin-top:20px;">
-            <div class="card" style="margin-top:0;">
-                <h2>Skill Checklist Manager</h2>
-                <form id="mgr-add-check-form" class="inline-add-bar">
-                    <input type="text" id="mgr-check-label" placeholder="New skill milestone..." style="flex:1;" required>
-                    <button type="submit" class="btn-neon btn-crimson btn-sm">Add</button>
-                </form>
-                <div class="backend-item-list" id="mgr-checklist-list"></div>
-            </div>
-
-            <div class="card" style="margin-top:0;">
-                <h2>Games & Hobbies Manager</h2>
-                <form id="mgr-add-game-form" class="inline-add-bar">
-                    <input type="text" id="mgr-game-input" placeholder="Add favorite game..." style="flex:1;" required>
-                    <button type="submit" class="btn-neon btn-sm">Add Game</button>
-                </form>
-                <div class="backend-item-list" id="mgr-games-list" style="margin-bottom:14px;"></div>
-
-                <form id="mgr-add-hobby-form" class="inline-add-bar">
-                    <input type="text" id="mgr-hobby-input" placeholder="Add hobby / skill..." style="flex:1;" required>
-                    <button type="submit" class="btn-neon btn-sm">Add Hobby</button>
-                </form>
-                <div class="backend-item-list" id="mgr-hobbies-list"></div>
-            </div>
-        </div>
-
-        <!-- Road Map Phase Manager -->
-        <div class="card">
-            <h2>Road Map Phase Manager</h2>
-            <form id="mgr-add-rm-form" style="margin-bottom:14px;">
-                <div class="manager-grid-2">
-                    <input type="text" id="mgr-rm-phase" placeholder="Phase Tag (e.g. PHASE 05 • 2027)" required>
-                    <input type="text" id="mgr-rm-title" placeholder="Phase Title" required>
-                    <select id="mgr-rm-status" class="chat-select">
-                        <option value="upcoming">Upcoming</option>
-                        <option value="in-progress">In Progress</option>
-                        <option value="completed">Completed</option>
-                    </select>
-                    <input type="text" id="mgr-rm-deliv" placeholder="Deliverables (comma separated)">
+                <div id="mgr-sched-list-heading" style="font-family:'Orbitron',sans-serif; font-size:0.72rem; color:var(--purple-bright); margin-bottom:8px;">
+                    ALL SCHEDULED STREAMS
                 </div>
-                <input type="text" id="mgr-rm-desc" placeholder="Phase summary description..." style="margin-top:10px;" required>
-                <button type="submit" class="btn-neon btn-crimson" style="width:100%; margin-top:10px;">ADD ROAD MAP PHASE</button>
-            </form>
-            <div class="backend-item-list" id="mgr-roadmap-list"></div>
-        </div>
+                <div id="mgr-sched-list" class="backend-item-list"></div>
+            </div>
+        </section>
 
-        <!-- Gallery & Projects Manager -->
+        <!-- Roadmap & Skill Checklist -->
         <div class="manager-grid-2" style="margin-top:20px;">
-            <div class="card" style="margin-top:0;">
-                <h2>Gallery Vault Manager</h2>
-                <form id="mgr-add-gal-form" style="margin-bottom:12px;">
-                    <div class="form-group"><input type="file" id="mgr-gal-file" accept="image/*" required></div>
-                    <div class="form-group"><input type="text" id="mgr-gal-title" placeholder="Artwork Title" required></div>
-                    <div class="form-group"><input type="text" id="mgr-gal-caption" placeholder="Caption / Subtitle" required></div>
-                    <div class="form-group">
-                        <select id="mgr-gal-tier" class="chat-select">
-                            <option value="public">Public</option>
-                            <option value="member">Members Only</option>
-                            <option value="supporter">Supporters Only</option>
-                        </select>
-                    </div>
-                    <button type="submit" class="btn-neon btn-crimson" style="width:100%;">UPLOAD ARTWORK</button>
+            <section class="card" style="margin-top:0;">
+                <h2>SKILL PROGRESS CHECKLIST</h2>
+                <form id="mgr-add-check-form" class="inline-add-bar">
+                    <input type="text" id="mgr-check-label" placeholder="New skill milestone..." required>
+                    <button type="submit" class="btn-neon btn-sm">Add</button>
                 </form>
-                <div class="backend-item-list" id="backend-gallery-list"></div>
-            </div>
+                <div id="mgr-checklist-list" class="backend-item-list"></div>
+            </section>
 
-            <div class="card" style="margin-top:0;">
-                <h2>Projects Vault Manager</h2>
-                <form id="mgr-add-proj-form" style="margin-bottom:12px;">
-                    <div class="form-group"><input type="text" id="mgr-proj-title" placeholder="Project Title" required></div>
-                    <div class="form-group"><input type="text" id="mgr-proj-cat" placeholder="Category (e.g. 2D ANIMATION, 3D)" required></div>
-                    <div class="form-group"><input type="text" id="mgr-proj-desc" placeholder="Project Description" required></div>
-                    <div class="form-group">
-                        <select id="mgr-proj-tier" class="chat-select">
-                            <option value="public">Public</option>
-                            <option value="member">Members Only</option>
-                            <option value="supporter">Supporters Only</option>
+            <section class="card" style="margin-top:0;">
+                <h2>ROADMAP PHASES</h2>
+                <form id="mgr-add-rm-form">
+                    <div class="inline-add-bar">
+                        <input type="text" id="mgr-rm-phase" placeholder="Phase Tag (PHASE 05)" required>
+                        <input type="text" id="mgr-rm-title" placeholder="Phase Title" required>
+                        <select id="mgr-rm-status" class="chat-select" style="width:auto;">
+                            <option value="upcoming">Upcoming</option>
+                            <option value="in-progress">In Progress</option>
+                            <option value="completed">Completed</option>
                         </select>
                     </div>
-                    <button type="submit" class="btn-neon btn-crimson" style="width:100%;">ADD PROJECT</button>
+                    <div class="inline-add-bar">
+                        <input type="text" id="mgr-rm-desc" placeholder="Phase description">
+                        <input type="text" id="mgr-rm-deliv" placeholder="Deliverables (comma-separated)">
+                        <button type="submit" class="btn-neon btn-crimson btn-sm">Add Phase</button>
+                    </div>
                 </form>
-                <div class="backend-item-list" id="backend-projects-list"></div>
-            </div>
+                <div id="mgr-roadmap-list" class="backend-item-list"></div>
+            </section>
         </div>
 
-        <!-- Supporters Leaderboard Manager -->
-        <div class="card">
-            <h2>Supporters & Donations Manager</h2>
+        <!-- Games & Hobbies Manager -->
+        <div class="manager-grid-2" style="margin-top:20px;">
+            <section class="card" style="margin-top:0;">
+                <h2>FAVORITE GAMES</h2>
+                <form id="mgr-add-game-form" class="inline-add-bar">
+                    <input type="text" id="mgr-game-input" placeholder="Add game..." required>
+                    <button type="submit" class="btn-neon btn-sm">Add</button>
+                </form>
+                <div id="mgr-games-list" class="backend-item-list"></div>
+            </section>
+
+            <section class="card" style="margin-top:0;">
+                <h2>CREATIVE HOBBIES</h2>
+                <form id="mgr-add-hobby-form" class="inline-add-bar">
+                    <input type="text" id="mgr-hobby-input" placeholder="Add hobby..." required>
+                    <button type="submit" class="btn-neon btn-sm">Add</button>
+                </form>
+                <div id="mgr-hobbies-list" class="backend-item-list"></div>
+            </section>
+        </div>
+
+        <!-- Supporters Manager -->
+        <section class="card">
+            <h2>SUPPORTER LEADERBOARD MANAGER</h2>
             <form id="mgr-add-sup-form" class="inline-add-bar">
-                <input type="text" id="mgr-sup-name" placeholder="Supporter Name" style="flex:1;" required>
-                <input type="number" id="mgr-sup-amt" placeholder="Amount (PHP)" min="1" style="width:140px;" required>
-                <input type="text" id="mgr-sup-msg" placeholder="Support message..." style="flex:1.5;">
-                <button type="submit" class="btn-neon btn-crimson btn-sm">Add Entry</button>
+                <input type="text" id="mgr-sup-name" placeholder="Supporter Name" required>
+                <input type="number" id="mgr-sup-amt" placeholder="Amount (PHP)" min="1" required>
+                <input type="text" id="mgr-sup-msg" placeholder="Supporter Message">
+                <button type="submit" class="btn-neon btn-crimson btn-sm">Add Supporter</button>
             </form>
             <div class="table-responsive">
                 <table class="backend-table">
                     <thead>
-                        <tr><th>Supporter</th><th>Amount</th><th>Message</th><th>Actions</th></tr>
+                        <tr>
+                            <th>Supporter</th>
+                            <th>Amount</th>
+                            <th>Message</th>
+                            <th>Actions</th>
+                        </tr>
                     </thead>
                     <tbody id="backend-supporters-tbody"></tbody>
                 </table>
             </div>
-        </div>
+        </section>
 
-        <!-- Registered Members Database -->
-        <div class="card">
-            <h2>Registered Members Database</h2>
+        <!-- Registered Members Manager -->
+        <section class="card">
+            <h2>COMMUNITY MEMBERS MANAGER</h2>
             <div class="table-responsive">
                 <table class="backend-table">
                     <thead>
-                        <tr><th>Username</th><th>Email / Handle</th><th>XP & Level</th><th>Status</th><th>Actions</th></tr>
+                        <tr>
+                            <th>Username</th>
+                            <th>Contact / Provider</th>
+                            <th>XP / Level</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
                     </thead>
                     <tbody id="backend-members-tbody"></tbody>
                 </table>
             </div>
-        </div>
+        </section>
 
-        <!-- Live Chat Moderation -->
-        <div class="card">
+        <!-- Chat Moderation -->
+        <section class="card">
             <h2>
-                Live Chat Moderation
+                <span>COMMUNITY CHAT MODERATION</span>
                 <button type="button" id="clear-chat-btn" class="btn-danger-sm">Clear All Chat</button>
             </h2>
             <div class="filter-toolbar">
-                <input type="text" id="filter-chat-user" placeholder="Filter by username...">
+                <input type="text" id="filter-chat-user" placeholder="Filter by user...">
                 <select id="filter-chat-role" class="chat-select">
                     <option value="all">All Roles</option>
-                    <option value="admin">Creator / Admin</option>
+                    <option value="admin">Admin</option>
                     <option value="supporter">Supporter</option>
                     <option value="member">Member</option>
                     <option value="guest">Guest</option>
@@ -316,16 +335,24 @@
             <div class="table-responsive">
                 <table class="backend-table">
                     <thead>
-                        <tr><th>Sender</th><th>Role</th><th>Message</th><th>Timestamp</th><th>Action</th></tr>
+                        <tr>
+                            <th>Sender</th>
+                            <th>Role</th>
+                            <th>Message</th>
+                            <th>Timestamp</th>
+                            <th>Action</th>
+                        </tr>
                     </thead>
                     <tbody id="backend-chat-tbody"></tbody>
                 </table>
             </div>
-        </div>
-    </main>
+        </section>
+    </div>
 
-    <footer data-cfg="footerText">© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT</footer>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <footer>
+        <p data-cfg="footerText">© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT</p>
+    </footer>
+
     <script src="../script.js"></script>
 </body>
 </html>

@@ -698,7 +698,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const username = document.getElementById('unified-user').value.trim();
         const password = document.getElementById('unified-pass').value.trim();
 
-        if (username === 'Criyxen' && password === 'Admin1234') {
+        if (username === 'Criyxen' && password === 'Admin123') {
             localStorage.removeItem('criyxen_active_member');
             localStorage.setItem('user_role', 'admin');
             localStorage.setItem('username', 'Michael Ebin Jr');

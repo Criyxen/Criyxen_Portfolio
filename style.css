@@ -1291,7 +1291,7 @@ h2 {
 }
 
 /* ==========================================================================
-   6. FORMS, SPLIT-SCREEN GATE, MODALS, MANAGER & LIVE CHAT
+   6. FORMS, SPLIT-SCREEN GATE, MODALS, MANAGER & VERTICAL RIGHT-MIDDLE CHAT
    ========================================================================== */
 .form-group {
     margin-bottom: 12px;
@@ -1626,23 +1626,83 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
 .status-pill-deactivated { background: rgba(234, 179, 8, 0.18); color: #fde047; border: 1px solid #eab308; padding: 2px 8px; border-radius: 99px; font-size: 0.66rem; font-weight: 700; }
 .status-pill-banned { background: var(--red-soft); color: #fda4af; border: 1px solid var(--red-bright); padding: 2px 8px; border-radius: 99px; font-size: 0.66rem; font-weight: 700; }
 
-/* Pop-Up Community Chat & Unread Alert Badge */
-.chat-widget-container { position: fixed; bottom: 16px; right: 16px; z-index: 2500; display: flex; flex-direction: column; align-items: flex-end; max-width: calc(100vw - 24px); }
-.chat-toggle-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, var(--red-primary), var(--purple-primary)); color: #fff; border: 1px solid var(--red-bright); border-radius: 999px; padding: 10px 18px; font-family: 'Orbitron', sans-serif; font-size: 0.74rem; font-weight: 700; cursor: pointer; box-shadow: 0 4px 20px rgba(225, 29, 72, 0.42); }
-.chat-toggle-btn.has-unread { box-shadow: 0 0 22px rgba(255, 42, 85, 0.75); }
+/* Vertical Right-Middle Pop-Out Community Chat & Unread Alert Badge */
+.chat-widget-container {
+    position: fixed;
+    top: 50%;
+    right: 0;
+    left: auto;
+    bottom: auto;
+    transform: translateY(-50%);
+    z-index: 2500;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+}
+
+.chat-toggle-btn {
+    pointer-events: auto;
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: linear-gradient(180deg, var(--red-primary), var(--purple-primary));
+    color: #fff;
+    border: 1px solid var(--red-bright);
+    border-right: none;
+    border-radius: 10px 0 0 10px;
+    padding: 14px 8px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: -4px 4px 20px rgba(225, 29, 72, 0.42);
+    transition: transform 0.25s cubic-bezier(0.25, 1, 0.5, 1), padding 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chat-toggle-btn:hover {
+    padding-right: 11px;
+    box-shadow: -6px 4px 24px rgba(255, 42, 85, 0.65);
+}
+
+.chat-toggle-btn.is-hidden {
+    transform: translateX(120%);
+    pointer-events: none;
+}
+
+.chat-toggle-btn.has-unread {
+    box-shadow: -4px 0 24px rgba(255, 42, 85, 0.85);
+}
+
+.chat-vertical-label {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    letter-spacing: 2px;
+    line-height: 1;
+}
+
+.chat-vertical-arrow {
+    font-size: 0.75rem;
+    line-height: 1;
+    color: #fff;
+}
+
 .chat-unread-badge {
     position: absolute;
     top: -8px;
-    right: -6px;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 6px;
+    left: -8px;
+    right: auto;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 5px;
     border-radius: 999px;
     background: #ff1e42;
     color: #fff;
     border: 2px solid var(--bg-dark);
     font-family: 'Orbitron', sans-serif;
-    font-size: 0.66rem;
+    font-size: 0.62rem;
     font-weight: 700;
     line-height: 1;
     display: inline-flex;
@@ -1652,13 +1712,42 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
     animation: chatBadgePulse 1.6s infinite;
     pointer-events: none;
 }
+
 @keyframes chatBadgePulse {
     0%   { transform: scale(1); }
     50%  { transform: scale(1.14); }
     100% { transform: scale(1); }
 }
 
-.chat-popup-box { width: 365px; max-width: calc(100vw - 24px); height: 475px; background: var(--bg-surface); border: 1px solid var(--red-primary); border-radius: var(--radius-lg); box-shadow: 0 12px 35px rgba(0, 0, 0, 0.9); display: none; flex-direction: column; overflow: hidden; }
+.chat-popup-box {
+    pointer-events: none;
+    position: fixed;
+    top: 50%;
+    right: 16px;
+    left: auto;
+    bottom: auto;
+    width: 365px;
+    max-width: calc(100vw - 32px);
+    height: 475px;
+    max-height: 82dvh;
+    background: var(--bg-surface);
+    border: 1px solid var(--red-primary);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.92), 0 0 22px rgba(225, 29, 72, 0.25);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    opacity: 0;
+    transform: translate(calc(100% + 24px), -50%);
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.22s ease;
+}
+
+.chat-popup-box.is-open {
+    pointer-events: auto;
+    opacity: 1;
+    transform: translate(0, -50%);
+}
+
 .chat-popup-header { background: linear-gradient(90deg, rgba(225, 29, 72, 0.22), rgba(147, 51, 234, 0.22)); padding: 10px 14px; border-bottom: 1px solid var(--purple-border); display: flex; justify-content: space-between; align-items: center; }
 .chat-close-btn { background: none; border: none; color: var(--text-main); font-size: 1.3rem; cursor: pointer; }
 .chat-identity-bar { padding: 8px 12px; background: #07050c; border-bottom: 1px solid var(--purple-border); font-size: 0.74rem; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -1915,15 +2004,20 @@ footer {
         font-size: 16px;
     }
 
-    /* Mobile-fit Chat Widget always visible inside viewport */
+    /* Mobile-fit Right-Middle Chat Widget always visible inside viewport */
     .chat-widget-container {
-        bottom: 12px;
-        right: 12px;
+        top: 50%;
+        right: 0;
         left: auto;
-        max-width: calc(100vw - 24px);
+        bottom: auto;
+        transform: translateY(-50%);
     }
 
     .chat-popup-box {
+        top: 50%;
+        right: 12px;
+        left: auto;
+        bottom: auto;
         width: calc(100vw - 24px);
         max-width: 100%;
         height: min(440px, 72dvh);
@@ -1995,7 +2089,7 @@ footer {
     }
 
     .chat-toggle-btn {
-        padding: 9px 14px;
-        font-size: 0.68rem;
+        padding: 11px 6px;
+        font-size: 0.64rem;
     }
 }

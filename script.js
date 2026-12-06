@@ -392,7 +392,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('forgot-pass-link')?.addEventListener('click', (e) => {
         e.preventDefault();
-        showGateError('Contact Criyxen via Live Chat or michaelebin20@gmail.com to reset your member password.');
+        showGateError('Contact Criyxen via Chat or michaelebin20@gmail.com to reset your member password.');
     });
 
     unifiedLoginForm?.addEventListener('submit', async (e) => {
@@ -1361,18 +1361,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ------------------------------------------------------------------
-    // 8. GLOBAL REAL-TIME MODERATED POP-UP LIVE CHAT (SUPABASE) + UNREAD ALERT
+    // 8. GLOBAL REAL-TIME VERTICAL LEFT-EDGE POP-OUT CHAT (SUPABASE) + UNREAD ALERT
     // ------------------------------------------------------------------
     if (inPagesFolder && !isInsidePersistentFrame && !document.getElementById('chat-toggle-btn')) {
         document.body.insertAdjacentHTML('beforeend', `
             <div class="chat-widget-container">
-                <button id="chat-toggle-btn" class="chat-toggle-btn" aria-label="Open Live Chat">
-                    <span>LIVE CHAT</span>
+                <button id="chat-toggle-btn" class="chat-toggle-btn" aria-label="Open Chat">
                     <span id="chat-unread-badge" class="chat-unread-badge" style="display:none;">0</span>
+                    <span class="chat-vertical-label">CHAT</span>
+                    <span class="chat-vertical-arrow" aria-hidden="true">&#9666;</span>
                 </button>
                 <div id="chat-popup-box" class="chat-popup-box">
                     <div class="chat-popup-header">
-                        <span style="font-family:'Orbitron'; font-size:0.78rem; color:var(--red-bright);">LIVE COMMUNITY CHAT</span>
+                        <span style="font-family:'Orbitron'; font-size:0.78rem; color:var(--red-bright);">COMMUNITY CHAT</span>
                         <button id="chat-close-btn" class="chat-close-btn" aria-label="Close Chat">&times;</button>
                     </div>
                     <div class="chat-identity-bar">
@@ -1436,7 +1437,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     let unreadChatCount = parseInt(sessionStorage.getItem('criyxen_unread_chat') || '0', 10);
 
-    const isChatCurrentlyOpen = () => Boolean(chatPopupBox && chatPopupBox.style.display === 'flex');
+    const isChatCurrentlyOpen = () => Boolean(chatPopupBox && chatPopupBox.classList.contains('is-open'));
 
     function updateUnreadAlertUI() {
         if (!chatUnreadBadge || !chatToggleBtn) return;
@@ -1444,11 +1445,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             chatUnreadBadge.textContent = unreadChatCount > 99 ? '99+' : String(unreadChatCount);
             chatUnreadBadge.style.display = 'inline-flex';
             chatToggleBtn.classList.add('has-unread');
-            chatToggleBtn.title = `${unreadChatCount} new message${unreadChatCount > 1 ? 's' : ''} in Live Chat`;
+            chatToggleBtn.title = `${unreadChatCount} new message${unreadChatCount > 1 ? 's' : ''} in Chat`;
         } else {
             chatUnreadBadge.style.display = 'none';
             chatToggleBtn.classList.remove('has-unread');
-            chatToggleBtn.title = 'Open Live Chat';
+            chatToggleBtn.title = 'Open Chat';
         }
     }
 
@@ -1649,29 +1650,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         updateChatIdentityUI();
         renderChatMessages();
 
-        if (sessionStorage.getItem('criyxen_chat_open') === 'true') {
-            chatPopupBox.style.display = 'flex';
-            chatToggleBtn.style.display = 'none';
-            clearUnreadMessages();
-        } else {
-            updateUnreadAlertUI();
-        }
-
-        chatToggleBtn.addEventListener('click', () => {
-            chatPopupBox.style.display = 'flex';
-            chatToggleBtn.style.display = 'none';
+        const openChatDrawer = () => {
+            chatPopupBox.classList.add('is-open');
+            chatToggleBtn.classList.add('is-hidden');
             sessionStorage.setItem('criyxen_chat_open', 'true');
             clearUnreadMessages();
             renderChatMessages();
             if (chatMessagesEl) chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
-        });
+        };
 
-        document.getElementById('chat-close-btn')?.addEventListener('click', () => {
-            chatPopupBox.style.display = 'none';
-            chatToggleBtn.style.display = 'inline-flex';
+        const closeChatDrawer = () => {
+            chatPopupBox.classList.remove('is-open');
+            chatToggleBtn.classList.remove('is-hidden');
             sessionStorage.setItem('criyxen_chat_open', 'false');
             updateUnreadAlertUI();
-        });
+        };
+
+        if (sessionStorage.getItem('criyxen_chat_open') === 'true') {
+            openChatDrawer();
+        } else {
+            updateUnreadAlertUI();
+        }
+
+        chatToggleBtn.addEventListener('click', openChatDrawer);
+        document.getElementById('chat-close-btn')?.addEventListener('click', closeChatDrawer);
 
         const drawer = document.getElementById('chat-connect-drawer');
         document.getElementById('open-connect-btn')?.addEventListener('click', () => drawer.style.display = drawer.style.display === 'block' ? 'none' : 'block');

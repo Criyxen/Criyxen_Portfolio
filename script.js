@@ -195,13 +195,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // 2. Store raw File/Blob in IndexedDB (handles large animation & video files smoothly)
+        // 2. Always persist the raw File/Blob in IndexedDB under mediaId
         await MediaVaultDB.put(mediaId, file);
         const blobUrl = URL.createObjectURL(file);
 
-        // 3. Also store compact DataURL if <= 2.5MB
+        // 3. Also generate DataURL for files <= 4MB so localStorage has a permanent fallback
         let inlineDataUrl = '';
-        if (file.size <= 2.5 * 1024 * 1024) {
+        if (file.size <= 4 * 1024 * 1024) {
             inlineDataUrl = await new Promise((resolve) => {
                 const reader = new FileReader();
                 reader.onload = (ev) => resolve(ev.target.result || '');
@@ -221,9 +221,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function hydrateMediaUrls(items) {
         if (!Array.isArray(items)) return;
         for (const item of items) {
+            if (!item) continue;
+            // Re-hydrate from IndexedDB whenever mediaId exists and src is missing or an expired blob: URL
             if (item.mediaId && (!item.img || item.img.startsWith('blob:'))) {
                 const freshUrl = await MediaVaultDB.getUrl(item.mediaId);
-                if (freshUrl) item.img = freshUrl;
+                if (freshUrl) {
+                    item.img = freshUrl;
+                }
             }
         }
     }
@@ -1059,8 +1063,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const artIdx = galleryItems.findIndex(g => g.id === id);
             if (artIdx !== -1) {
                 galleryItems[artIdx].views = (galleryItems[artIdx].views || 0) + 1;
+                // Update view count quietly without tearing down or stripping active media URLs
                 pushStoreToCloud('criyxen_gallery_items', galleryItems);
-                renderGalleryContainers();
+                document.querySelectorAll(`[data-views-id="${id}"]`).forEach(el => {
+                    el.innerHTML = `<i class="fas fa-eye"></i> ${galleryItems[artIdx].views.toLocaleString()}`;
+                });
             }
         }
 
@@ -1162,10 +1169,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     // --- PROJECTS GRID (ALL IMAGES, VIDEOS & ANIMATIONS + ADMIN-ONLY UPLOAD) ---
-    function renderProjectsGrid() {
+    async function renderProjectsGrid() {
         const projectsGrid = document.getElementById('projects-grid');
         if (!projectsGrid) return;
 
+        await hydrateMediaUrls(customProjects);
         projectsGrid.querySelectorAll('.custom-project-card').forEach(el => el.remove());
 
         customProjects.forEach(proj => {
@@ -1270,7 +1278,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await pushStoreToCloud('criyxen_custom_projects', customProjects);
         e.target.reset();
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Add Project'; }
-        renderProjectsGrid();
+        await renderProjectsGrid();
     });
 
     document.getElementById('add-project-btn')?.addEventListener('click', async () => {
@@ -1287,9 +1295,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const desc = prompt('Project Description:') || `Created by ${siteConfig.creatorName}`;
         const tierInput = (prompt('Access Level (public, member, supporter):', 'public') || 'public').toLowerCase();
         const access = ['public', 'member', 'supporter'].includes(tierInput) ? tierInput : 'public';
-        customProjects.push({ title, category: category.toUpperCase(), desc, access });
+        customProjects.push({ id: `proj_${Date.now()}`, title, category: category.toUpperCase(), desc, access });
         await pushStoreToCloud('criyxen_custom_projects', customProjects);
-        renderProjectsGrid();
+        await renderProjectsGrid();
     });
 
     // --- EDITORIAL GALLERY (ALL IMAGES, VIDEOS & ANIMATIONS + ADMIN-ONLY UPLOAD) ---
@@ -1337,7 +1345,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div class="editorial-tile-gradient"></div>
             <div class="editorial-tile-top">
                 ${getTierLabelHTML(tier)}
-                <span class="views-pill"><i class="fas fa-eye"></i> ${(item.views || 0).toLocaleString()}</span>
+                <span class="views-pill" data-views-id="${escapeHTML(item.id || '')}"><i class="fas fa-eye"></i> ${(item.views || 0).toLocaleString()}</span>
             </div>
             ${typeBadge}
             <div class="editorial-tile-overlay">
@@ -1405,7 +1413,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderGalleryContainers();
     });
 
-    function renderGalleryContainers() {
+    async function renderGalleryContainers() {
+        await hydrateMediaUrls(galleryItems);
+
         const fullGalleryGrid = document.getElementById('gallery-grid');
         if (fullGalleryGrid) {
             fullGalleryGrid.innerHTML = '';
@@ -1464,7 +1474,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             await pushStoreToCloud('criyxen_gallery_items', galleryItems);
             e.target.reset();
             if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Upload Media'; }
-            renderGalleryContainers();
+            await renderGalleryContainers();
         }
     });
 
@@ -2077,14 +2087,28 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (row.key === 'criyxen_checklist') checklistData = row.value;
                     if (row.key === 'criyxen_roadmap') roadmapData = row.value;
                     renderChecklistAndRoadmap();
-                } else if (row.key === 'criyxen_gallery_items') {
-                    galleryItems = row.value;
+                } else if (row.key === 'criyxen_gallery_items' && Array.isArray(row.value)) {
+                    const prevMap = new Map(galleryItems.map(item => [item.id, item]));
+                    galleryItems = row.value.map(incoming => {
+                        const prev = prevMap.get(incoming.id);
+                        return {
+                            ...incoming,
+                            img: incoming.img || (prev ? prev.img : '')
+                        };
+                    });
                     await hydrateMediaUrls(galleryItems);
-                    renderGalleryContainers();
-                } else if (row.key === 'criyxen_custom_projects') {
-                    customProjects = row.value;
+                    await renderGalleryContainers();
+                } else if (row.key === 'criyxen_custom_projects' && Array.isArray(row.value)) {
+                    const prevMap = new Map(customProjects.map(item => [item.id, item]));
+                    customProjects = row.value.map(incoming => {
+                        const prev = prevMap.get(incoming.id);
+                        return {
+                            ...incoming,
+                            img: incoming.img || (prev ? prev.img : '')
+                        };
+                    });
                     await hydrateMediaUrls(customProjects);
-                    renderProjectsGrid();
+                    await renderProjectsGrid();
                 }
             })
             .subscribe();
@@ -2617,7 +2641,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderChatModerationTable();
         });
 
-        function renderManager() {
+        async function renderManager() {
+            await Promise.all([hydrateMediaUrls(customProjects), hydrateMediaUrls(galleryItems)]);
+
             const visits = parseInt(localStorage.getItem('site_visits') || '1248', 10);
             const totalPhp = supportersData.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
             document.getElementById('stat-visitors').textContent = visits.toLocaleString();

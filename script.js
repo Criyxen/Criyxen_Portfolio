@@ -1307,6 +1307,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         let pageFrame = null;
 
+        const syncScrollbarOffset = () => {
+            let sbWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+            if (!sbWidth && pageFrame && pageFrame.contentWindow) {
+                try {
+                    const frameWin = pageFrame.contentWindow;
+                    sbWidth = Math.max(0, frameWin.innerWidth - frameWin.document.documentElement.clientWidth);
+                } catch {}
+            }
+            document.documentElement.style.setProperty('--sb-offset', `${sbWidth}px`);
+        };
+        syncScrollbarOffset();
+        window.addEventListener('resize', syncScrollbarOffset);
+
         const updateActiveNavHighlight = (targetFile) => {
             document.querySelectorAll('header nav a').forEach(a => {
                 const hrefFile = (a.getAttribute('href') || '').split('/').pop().split('?')[0];
@@ -1325,6 +1338,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 pageFrame = document.createElement('iframe');
                 pageFrame.id = 'criyxen-page-frame';
+                pageFrame.addEventListener('load', syncScrollbarOffset);
                 document.body.appendChild(pageFrame);
             }
             pageFrame.src = url;
@@ -1338,6 +1352,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (ev.data?.type === 'criyxen_page_loaded') {
                 if (ev.data.title) document.title = ev.data.title;
                 if (ev.data.page) updateActiveNavHighlight(ev.data.page);
+                syncScrollbarOffset();
             }
         });
 
@@ -1361,7 +1376,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ------------------------------------------------------------------
-    // 8. GLOBAL REAL-TIME VERTICAL LEFT-EDGE POP-OUT CHAT (SUPABASE) + UNREAD ALERT
+    // 8. GLOBAL REAL-TIME VERTICAL RIGHT-MIDDLE POP-OUT CHAT (SUPABASE) + UNREAD ALERT
     // ------------------------------------------------------------------
     if (inPagesFolder && !isInsidePersistentFrame && !document.getElementById('chat-toggle-btn')) {
         document.body.insertAdjacentHTML('beforeend', `
@@ -1651,8 +1666,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderChatMessages();
 
         const openChatDrawer = () => {
-            chatPopupBox.classList.add('is-open');
             chatToggleBtn.classList.add('is-hidden');
+            chatPopupBox.style.display = 'flex';
+            requestAnimationFrame(() => {
+                chatPopupBox.classList.add('is-open');
+            });
             sessionStorage.setItem('criyxen_chat_open', 'true');
             clearUnreadMessages();
             renderChatMessages();
@@ -1661,6 +1679,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const closeChatDrawer = () => {
             chatPopupBox.classList.remove('is-open');
+            chatPopupBox.style.display = 'none';
             chatToggleBtn.classList.remove('is-hidden');
             sessionStorage.setItem('criyxen_chat_open', 'false');
             updateUnreadAlertUI();

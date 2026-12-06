@@ -25,6 +25,7 @@
     --radius-md: 8px;
     --radius-lg: 10px;
     --transition: 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    --sb-offset: 0px;
 }
 
 *, *::before, *::after {
@@ -1626,17 +1627,18 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
 .status-pill-deactivated { background: rgba(234, 179, 8, 0.18); color: #fde047; border: 1px solid #eab308; padding: 2px 8px; border-radius: 99px; font-size: 0.66rem; font-weight: 700; }
 .status-pill-banned { background: var(--red-soft); color: #fda4af; border: 1px solid var(--red-bright); padding: 2px 8px; border-radius: 99px; font-size: 0.66rem; font-weight: 700; }
 
-/* Vertical Right-Middle Pop-Out Community Chat & Unread Alert Badge */
+/* Vertical Right-Middle Pop-Out Community Chat (Flush Beside Scrollbar) */
 .chat-widget-container {
     position: fixed;
     top: 50%;
-    right: 0;
+    right: var(--sb-offset, calc(100vw - 100%));
     left: auto;
     bottom: auto;
     transform: translateY(-50%);
     z-index: 2500;
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     pointer-events: none;
 }
 
@@ -1668,8 +1670,7 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
 }
 
 .chat-toggle-btn.is-hidden {
-    transform: translateX(120%);
-    pointer-events: none;
+    display: none;
 }
 
 .chat-toggle-btn.has-unread {
@@ -1721,31 +1722,29 @@ body.privacy-shield-active .lightbox-content, body.privacy-shield-active .editor
 
 .chat-popup-box {
     pointer-events: none;
-    position: fixed;
-    top: 50%;
-    right: 16px;
-    left: auto;
-    bottom: auto;
+    position: relative;
+    margin-right: 14px;
     width: 365px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100vw - 28px);
     height: 475px;
     max-height: 82dvh;
     background: var(--bg-surface);
     border: 1px solid var(--red-primary);
     border-radius: var(--radius-lg);
     box-shadow: 0 12px 35px rgba(0, 0, 0, 0.92), 0 0 22px rgba(225, 29, 72, 0.25);
-    display: flex;
+    display: none;
     flex-direction: column;
     overflow: hidden;
     opacity: 0;
-    transform: translate(calc(100% + 24px), -50%);
-    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.22s ease;
+    transform: translateX(24px);
+    transition: transform 0.28s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.22s ease;
 }
 
 .chat-popup-box.is-open {
+    display: flex;
     pointer-events: auto;
     opacity: 1;
-    transform: translate(0, -50%);
+    transform: translateX(0);
 }
 
 .chat-popup-header { background: linear-gradient(90deg, rgba(225, 29, 72, 0.22), rgba(147, 51, 234, 0.22)); padding: 10px 14px; border-bottom: 1px solid var(--purple-border); display: flex; justify-content: space-between; align-items: center; }
@@ -2007,17 +2006,14 @@ footer {
     /* Mobile-fit Right-Middle Chat Widget always visible inside viewport */
     .chat-widget-container {
         top: 50%;
-        right: 0;
+        right: var(--sb-offset, calc(100vw - 100%));
         left: auto;
         bottom: auto;
         transform: translateY(-50%);
     }
 
     .chat-popup-box {
-        top: 50%;
-        right: 12px;
-        left: auto;
-        bottom: auto;
+        margin-right: 12px;
         width: calc(100vw - 24px);
         max-width: 100%;
         height: min(440px, 72dvh);

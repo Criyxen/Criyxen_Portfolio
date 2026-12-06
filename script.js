@@ -1787,8 +1787,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (audioElem && playlist.length > 0) {
-            const savedVol = parseFloat(sessionStorage.getItem('criyxen_music_vol') || '0.20');
-            audioElem.volume = Number.isNaN(savedVol) ? 0.20 : Math.min(1, Math.max(0, savedVol));
+            const savedVol = parseFloat(sessionStorage.getItem('criyxen_music_vol') || '0.10');
+            audioElem.volume = Number.isNaN(savedVol) ? 0.10 : Math.min(1, Math.max(0, savedVol));
 
             const savedTrack = parseInt(sessionStorage.getItem('criyxen_track_idx') || '0', 10);
             const savedTime = parseFloat(sessionStorage.getItem('criyxen_track_time') || '0');

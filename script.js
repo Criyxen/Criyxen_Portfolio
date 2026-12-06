@@ -8,20 +8,13 @@ const sbClient = (window.supabase && SUPABASE_URL && SUPABASE_KEY)
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
     : null;
 
-// Instant Theme & 60-30-10 Palette Hydrator + Cross-Tab & Iframe Sync
-const THEME_PALETTES = [
-    { id: 'crimson', label: 'Crimson' },
-    { id: 'cyber',   label: 'Cyber' },
-    { id: 'emerald', label: 'Emerald' },
-    { id: 'solar',   label: 'Solar' }
-];
-
-function applyStoredAppearance(overrideMode, overridePalette) {
+// Instant Light/Dark Mode Hydrator + Cross-Tab & Iframe Sync (Strict 60-30-10: Black, Purple, Red)
+function applyStoredAppearance(overrideMode) {
     const mode = overrideMode || localStorage.getItem('criyxen_theme_mode') || 'dark';
-    const palette = overridePalette || localStorage.getItem('criyxen_theme_palette') || 'crimson';
 
     document.documentElement.setAttribute('data-mode', mode);
-    document.documentElement.setAttribute('data-palette', palette);
+    document.documentElement.removeAttribute('data-palette');
+    localStorage.removeItem('criyxen_theme_palette');
 
     // Sync directly & via postMessage to the persistent shell iframe
     const frame = document.getElementById('criyxen-page-frame');
@@ -29,11 +22,11 @@ function applyStoredAppearance(overrideMode, overridePalette) {
         try {
             if (frame.contentDocument && frame.contentDocument.documentElement) {
                 frame.contentDocument.documentElement.setAttribute('data-mode', mode);
-                frame.contentDocument.documentElement.setAttribute('data-palette', palette);
+                frame.contentDocument.documentElement.removeAttribute('data-palette');
             }
         } catch {}
         try {
-            frame.contentWindow?.postMessage({ type: 'criyxen_theme_sync', mode, palette }, '*');
+            frame.contentWindow?.postMessage({ type: 'criyxen_theme_sync', mode }, '*');
         } catch {}
     }
 
@@ -43,25 +36,12 @@ function applyStoredAppearance(overrideMode, overridePalette) {
             ? '<i class="fas fa-moon"></i><span>DARK</span>'
             : '<i class="fas fa-sun"></i><span>LIGHT</span>';
     }
-
-    const palBtn = document.getElementById('theme-palette-toggle');
-    if (palBtn) {
-        const currentObj = THEME_PALETTES.find(p => p.id === palette) || THEME_PALETTES[0];
-        palBtn.innerHTML = `
-            <span class="palette-swatch-dots">
-                <span class="swatch-60"></span>
-                <span class="swatch-30"></span>
-                <span class="swatch-10"></span>
-            </span>
-            <span>${currentObj.label.toUpperCase()}</span>
-        `;
-    }
 }
 applyStoredAppearance();
 
 // Sync across ALL open browser tabs & windows immediately when localStorage changes
 window.addEventListener('storage', (e) => {
-    if (e.key === 'criyxen_theme_mode' || e.key === 'criyxen_theme_palette') {
+    if (e.key === 'criyxen_theme_mode') {
         applyStoredAppearance();
     }
 });
@@ -69,7 +49,7 @@ window.addEventListener('storage', (e) => {
 // Listen for theme sync messages inside iframe pages or parent shell
 window.addEventListener('message', (ev) => {
     if (ev.data?.type === 'criyxen_theme_sync') {
-        applyStoredAppearance(ev.data.mode, ev.data.palette);
+        applyStoredAppearance(ev.data.mode);
     }
 });
 
@@ -114,7 +94,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const profileAvatarPath = inPagesFolder ? '../02_character_and_cat_pack/6.png' : '02_character_and_cat_pack/6.png';
     const avatarScope = currentPage === 'profile.html' ? 'profile' : 'home';
 
-    // Inject Light/Dark Mode & 60-30-10 Theme Palette Controls into Header or Auth Gate
+    // Inject Light/Dark Mode Toggle into Header or Auth Gate
     function mountThemeControls() {
         if (document.getElementById('theme-switcher-group')) {
             applyStoredAppearance();
@@ -123,7 +103,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         const switcherHTML = `
             <div id="theme-switcher-group" class="theme-switcher-group">
                 <button type="button" id="theme-mode-toggle" class="theme-pill-btn" title="Switch Light / Dark Mode"></button>
-                <button type="button" id="theme-palette-toggle" class="theme-pill-btn" title="Switch 60-30-10 Color Scheme"></button>
             </div>
         `;
         const centerTools = document.querySelector('.header-center-tools');
@@ -142,15 +121,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('theme-mode-toggle')?.addEventListener('click', () => {
             const nextMode = (localStorage.getItem('criyxen_theme_mode') || 'dark') === 'dark' ? 'light' : 'dark';
             localStorage.setItem('criyxen_theme_mode', nextMode);
-            applyStoredAppearance(nextMode, null);
-        });
-
-        document.getElementById('theme-palette-toggle')?.addEventListener('click', () => {
-            const currentPal = localStorage.getItem('criyxen_theme_palette') || 'crimson';
-            const idx = THEME_PALETTES.findIndex(p => p.id === currentPal);
-            const nextPal = THEME_PALETTES[(idx + 1) % THEME_PALETTES.length].id;
-            localStorage.setItem('criyxen_theme_palette', nextPal);
-            applyStoredAppearance(null, nextPal);
+            applyStoredAppearance(nextMode);
         });
     }
     mountThemeControls();
@@ -1652,7 +1623,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             ranksEl.innerHTML = '';
             openBtn.style.display = 'none';
         } else if (id.role === 'member') {
-            userEl.style.color = id.isDonor ? 'var(--rank-gold)' : 'var(--purple-bright)';
+            userEl.style.color = id.isDonor ? 'var(--red-bright)' : 'var(--purple-bright)';
             lvlBadge.style.display = 'inline-block';
             lvlBadge.textContent = `LVL ${id.level}`;
             roleBadge.style.display = 'inline-block';
@@ -1687,7 +1658,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const liveLevel = memberRecord ? calculateLevel(memberRecord.xp) : msg.level;
             const lvlBadge = (msg.role === 'member' && liveLevel) ? `<span class="chat-badge badge-lvl">LVL ${liveLevel}</span>` : '';
             const roleBadge = isAdmin ? `<span class="chat-badge badge-admin">CREATOR</span>` : msg.role === 'member' ? `<span class="chat-badge badge-member">${escapeHTML(msg.provider || 'MEMBER')}</span>` : '';
-            const nameColor = isAdmin ? 'var(--red-bright)' : donorLive ? 'var(--rank-gold)' : msg.role === 'member' ? 'var(--purple-bright)' : 'var(--text-main)';
+            const nameColor = isAdmin ? 'var(--red-bright)' : donorLive ? 'var(--red-bright)' : msg.role === 'member' ? 'var(--purple-bright)' : 'var(--text-main)';
 
             bubble.innerHTML = `
                 <div class="chat-msg-meta">
@@ -2306,7 +2277,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const row = document.createElement('div');
                     row.className = 'backend-list-row';
                     row.innerHTML = `
-                        <span><strong style="color:${item.done ? 'var(--status-online)' : 'var(--text-muted)'};">[${item.done ? 'DONE' : 'PENDING'}]</strong> ${escapeHTML(item.label)}</span>
+                        <span><strong style="color:${item.done ? 'var(--red-bright)' : 'var(--text-muted)'};">[${item.done ? 'DONE' : 'PENDING'}]</strong> ${escapeHTML(item.label)}</span>
                         <div style="display:flex; gap:5px;">
                             <button class="btn-neon btn-sm" data-toggle-chk="${idx}">${item.done ? 'Pending' : 'Done'}</button>
                             <button class="btn-danger-sm" data-del-chk="${idx}">Delete</button>

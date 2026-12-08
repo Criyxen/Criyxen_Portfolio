@@ -305,17 +305,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             footerText: '© 2026 Criyxen • Michael D. Ebin Jr. All Rights Reserved. BSEMC-DAT',
             adminOnline: 'true',
             creatorBio1: "Hi! I'm Michael D. Ebin Jr., an aspiring 2D/3D animator, digital illustrator, and multimedia creator pursuing Bachelor of Science in Entertainment and Multimedia Computing – Digital Animation Technology (BSEMC-DAT) at Bukidnon State University.",
-            creatorBio2: 'Through Criyxen, I share my frame-by-frame animation experiments, character concepts, interactive web projects, and live creative streams.',
-            coCoordBadge: 'BSEMC • BUKSU',
-            coCoordRoleBadge: 'Co-Coordinator',
-            coCoordName: 'Arianne C. Laconde',
-            coCoordCourse: 'Bachelor of Science in Entertainment and Multimedia Computing (BSEMC) • Bukidnon State University',
-            coCoordBio1: "Hi! I'm Arianne C. Laconde. I am a student at Bukidnon State University, taking Bachelor of Science in Entertainment and Multimedia Computing (BSEMC).",
-            coCoordBio2: 'I enjoy expressing my creativity through traditional art, animation, and digital design. I also love exploring new things and learning technical skills that can help me improve as a future multimedia artist.',
-            coCoordSkill1: '<i class="fas fa-paint-brush"></i> Traditional Art',
-            coCoordSkill2: '<i class="fas fa-film"></i> Animation',
-            coCoordSkill3: '<i class="fas fa-bezier-curve"></i> Digital Design',
-            coCoordSkill4: '<i class="fas fa-laptop-code"></i> Technical Multimedia'
+            creatorBio2: 'Through Criyxen, I share my frame-by-frame animation experiments, character concepts, interactive web projects, and live creative streams.'
         },
         checklist: [
             { label: 'Principles of Animation', done: true },
@@ -1634,9 +1624,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             trigger.addEventListener('click', () => {
                 activeTargetSlot = trigger.getAttribute('data-avatar-slot') || avatarScope;
                 if (modalTitleEl) {
-                    modalTitleEl.textContent = activeTargetSlot === 'cocoord'
-                        ? 'Adjust Co-Coordinator Photo'
-                        : 'Adjust Profile Photo';
+                    modalTitleEl.textContent = 'Adjust Profile Photo';
                 }
                 if (avatarFileInput) avatarFileInput.value = '';
 
